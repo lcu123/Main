@@ -1,0 +1,64 @@
+<?php
+/**
+ * Plugin Name: Zest Job Map
+ * Description: Turns finished FieldRoutes visits with photos into job cards the office approves, then shows them on a map and in feeds.
+ * Version: 0.1.0
+ * Requires PHP: 7.4
+ * Author: Zest Lawn & Pest
+ * Text Domain: zest-job-map
+ *
+ * Phase 1: pull from FieldRoutes, privacy scrub, office queue and review. Nothing is public yet.
+ *
+ * Keys live in wp-config.php, never in the database:
+ *   define( 'ZJM_FR_BASE_URL', 'https://zestlawnpest.fieldroutes.com' );
+ *   define( 'ZJM_FR_AUTH_KEY', '...' );
+ *   define( 'ZJM_FR_AUTH_TOKEN', '...' );
+ *   define( 'ZJM_FR_OFFICE_ID', 1 );   // optional
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'ZJM_VERSION', '0.1.0' );
+define( 'ZJM_FILE', __FILE__ );
+define( 'ZJM_DIR', plugin_dir_path( __FILE__ ) );
+define( 'ZJM_CAP', 'zjm_approve_jobs' );
+define( 'ZJM_CRON_HOOK', 'zjm_hourly_pull' );
+
+require_once ZJM_DIR . 'includes/class-zjm-settings.php';
+require_once ZJM_DIR . 'includes/class-zjm-post-types.php';
+require_once ZJM_DIR . 'includes/class-zjm-privacy.php';
+require_once ZJM_DIR . 'includes/class-zjm-fr-client.php';
+require_once ZJM_DIR . 'includes/class-zjm-photos.php';
+require_once ZJM_DIR . 'includes/class-zjm-pull.php';
+require_once ZJM_DIR . 'includes/class-zjm-admin.php';
+
+ZJM_Post_Types::init();
+ZJM_Admin::init();
+
+add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
+
+register_activation_hook( __FILE__, 'zjm_activate' );
+register_deactivation_hook( __FILE__, 'zjm_deactivate' );
+
+/**
+ * Activation: permission, sync log table, hourly pull.
+ * The hourly event is also run by a real server cron hitting wp-cron.php (see README), not page visits.
+ */
+function zjm_activate() {
+	foreach ( array( 'administrator', 'editor' ) as $role_name ) {
+		$role = get_role( $role_name );
+		if ( $role ) {
+			$role->add_cap( ZJM_CAP );
+		}
+	}
+	ZJM_Post_Types::register();
+	ZJM_Pull::create_log_table();
+	if ( ! wp_next_scheduled( ZJM_CRON_HOOK ) ) {
+		wp_schedule_event( time() + 300, 'hourly', ZJM_CRON_HOOK );
+	}
+	ZJM_Settings::seed_defaults();
+}
+
+function zjm_deactivate() {
+	wp_clear_scheduled_hook( ZJM_CRON_HOOK );
+}
