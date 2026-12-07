@@ -50,6 +50,7 @@ ZJM_GBP::init();
 
 add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
 add_action( ZJM_Pull::MORE_HOOK, array( 'ZJM_Pull', 'run_more' ) );
+add_filter( 'wp_generate_attachment_metadata', array( 'ZJM_Photos', 'tag_sizes' ), 20, 2 );
 
 register_activation_hook( __FILE__, 'zjm_activate' );
 register_deactivation_hook( __FILE__, 'zjm_deactivate' );

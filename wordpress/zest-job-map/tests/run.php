@@ -103,5 +103,37 @@ ok( 'Sacramento' === ZJM_GBP::closest( 38.55, -121.45, $locs )['title'], 'Elk Gr
 ok( 'Rocklin' === ZJM_GBP::closest( 38.80, -121.20, $locs )['title'], 'Loomis-ish point goes to Rocklin' );
 ok( 'No pin' === ZJM_GBP::closest( 38.80, -121.20, array( $locs[2] ) )['title'], 'one profile with no pin is still used' );
 
+// Geotag: the point written is the one read back, and nothing else is left in the file.
+if ( function_exists( 'imagecreatetruecolor' ) && function_exists( 'exif_read_data' ) ) {
+	if ( ! class_exists( 'ZJM_Photos' ) ) {
+		function get_attached_file( $id ) { return false; }
+		require __DIR__ . '/../includes/class-zjm-photos.php';
+	}
+	$tmp = tempnam( sys_get_temp_dir(), 'zjm' ) . '.jpg';
+	$img = imagecreatetruecolor( 40, 30 );
+	imagejpeg( $img, $tmp, 85 );
+	imagedestroy( $img );
+	ok( ZJM_Photos::has_no_gps( $tmp ), 'plain file has no GPS' );
+	ok( ZJM_Photos::geotag( $tmp, 38.79123, -121.23456 ), 'geotag writes' );
+	ok( ZJM_Photos::geotag( $tmp, 38.79123, -121.23456 ), 'geotag writes again over its own tag' );
+	$ex  = @exif_read_data( $tmp );
+	$deg = function ( $parts, $ref ) {
+		$v = 0;
+		foreach ( $parts as $i => $p ) {
+			list( $a, $b ) = explode( '/', $p );
+			$v += ( $a / $b ) / pow( 60, $i );
+		}
+		return in_array( $ref, array( 'S', 'W' ), true ) ? -$v : $v;
+	};
+	ok( is_array( $ex ) && isset( $ex['GPSLatitude'], $ex['GPSLongitude'] ), 'geotag readable by exif_read_data' );
+	if ( is_array( $ex ) && isset( $ex['GPSLatitude'] ) ) {
+		ok( abs( $deg( $ex['GPSLatitude'], $ex['GPSLatitudeRef'] ) - 38.79123 ) < 0.00001, 'latitude round-trips' );
+		ok( abs( $deg( $ex['GPSLongitude'], $ex['GPSLongitudeRef'] ) + 121.23456 ) < 0.00001, 'longitude round-trips' );
+		ok( ! isset( $ex['Make'] ) && ! isset( $ex['DateTimeOriginal'] ), 'no other tags written' );
+	}
+	ok( false !== @imagecreatefromjpeg( $tmp ), 'tagged file still opens as a picture' );
+	unlink( $tmp );
+}
+
 echo $fails ? "$fails failed\n" : "all passed\n";
 exit( $fails ? 1 : 0 );

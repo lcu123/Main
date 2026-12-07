@@ -438,6 +438,7 @@ class ZJM_Admin {
 			list( $lat, $lng ) = ZJM_Privacy::blur( get_post_meta( $id, 'zjm_lat', true ), get_post_meta( $id, 'zjm_lng', true ), 'city-' . $id, $cell, $cell / 2 );
 			update_post_meta( $id, 'zjm_lat', $lat );
 			update_post_meta( $id, 'zjm_lng', $lng );
+			ZJM_Photos::retag_job( $id ); // photos carry the new, wider point
 		}
 		update_post_meta( $id, 'zjm_city_only', $city_only || get_post_meta( $id, '_zjm_sensitive', true ) ? 1 : 0 );
 
