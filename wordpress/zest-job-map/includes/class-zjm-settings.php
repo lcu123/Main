@@ -47,9 +47,13 @@ class ZJM_Settings {
 			'quote_url'         => '/quote/',
 			'accent'            => '#412065',
 			'min_jobs'          => 3,                  // a block with fewer approved jobs hides itself
-			'business_id'       => '',
+			'business_id'       => '',                 // schema @id of the site's business record; blank = {home}/#organization
 			'indexnow'          => true,               // tell Bing etc. when a hub or service page gets a new job
-			'ai_rules'          => '',                 // house style for "Write with AI"; blank = built-in rules                 // schema @id of the site's business record; blank = {home}/#organization
+			'ai_rules'          => '',                 // house style for "Write with AI"; blank = built-in rules
+			// Google Business Profile.
+			'gbp_on'            => false,              // off until Google approves the API and the office turns it on
+			'gbp_per_day'       => 1,
+			'gbp_locations'     => array(),            // path, title, address, lat, lng, on
 		);
 	}
 

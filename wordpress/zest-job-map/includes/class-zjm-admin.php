@@ -271,7 +271,13 @@ class ZJM_Admin {
 
 		// Google post.
 		echo '<div class="zjm-box"><h2>' . esc_html__( 'Google Business post', 'zest-job-map' ) . '</h2>';
-		self::check( '_zjm_gbp_wanted', __( 'Post this job to Google (sent in a later version)', 'zest-job-map' ), $m['_zjm_gbp_wanted'] );
+		$gbp_line = ZJM_GBP::job_line( $job->ID );
+		if ( $gbp_line ) {
+			echo '<p><strong>' . esc_html( $gbp_line ) . '</strong></p>';
+		} else {
+			self::check( '_zjm_gbp_wanted', __( 'Post this job to Google', 'zest-job-map' ), $m['_zjm_gbp_wanted'] );
+			echo '<p class="description">' . esc_html( ZJM_GBP::blocked() ? ZJM_GBP::blocked() . ' It will be posted once that is fixed.' : 'It goes out in office hours, oldest approved first, to your closest Google profile.' ) . '</p>';
+		}
 		echo '<div class="zjm-field"><label class="t">' . esc_html__( 'Google post text (up to 300 characters)', 'zest-job-map' ) . '</label>';
 		echo '<textarea name="_zjm_gbp_text" rows="3" maxlength="300">' . esc_textarea( $m['_zjm_gbp_text'] ) . '</textarea></div></div>';
 
@@ -572,6 +578,7 @@ class ZJM_Admin {
 		echo '<h2>' . esc_html__( 'Write with AI', 'zest-job-map' ) . '</h2>';
 		echo '<p>' . esc_html( ZJM_AI::configured() ? 'Claude API key: set in wp-config.php. Model: ' . ZJM_AI::model() . '. ' . ZJM_AI::usage_line() : 'Claude API key: not set. Add ZJM_ANTHROPIC_API_KEY to wp-config.php.' ) . '</p>';
 		echo '<div class="zjm-field"><label class="t" for="ai_rules">' . esc_html__( 'House style for drafts (one rule per line)', 'zest-job-map' ) . '</label><textarea id="ai_rules" name="ai_rules" rows="5" style="width:100%">' . esc_textarea( '' !== trim( (string) $s['ai_rules'] ) ? $s['ai_rules'] : ZJM_AI::default_rules() ) . '</textarea></div>';
+		self::gbp_settings( $s );
 		echo '<h2>' . esc_html__( 'Services', 'zest-job-map' ) . '</h2><p class="description">' . esc_html__( 'A FieldRoutes service type goes to the first row whose words it contains. Unticked rows are never pulled.', 'zest-job-map' ) . '</p>';
 		echo '<table class="widefat"><thead><tr><th>' . esc_html__( 'On', 'zest-job-map' ) . '</th><th>' . esc_html__( 'Name on the site', 'zest-job-map' ) . '</th><th>' . esc_html__( 'FieldRoutes words', 'zest-job-map' ) . '</th></tr></thead><tbody>';
 		foreach ( $s['service_map'] as $i => $rule ) {
@@ -579,7 +586,41 @@ class ZJM_Admin {
 			echo '<td>' . esc_html( 'skip' === $rule['public'] ? __( '(never shown)', 'zest-job-map' ) : $rule['public'] ) . '</td>';
 			echo '<td><input type="text" style="width:100%" name="map[' . (int) $i . '][match]" value="' . esc_attr( implode( ', ', $rule['match'] ) ) . '"></td></tr>';
 		}
-		echo '</tbody></table><p><button class="button button-primary">' . esc_html__( 'Save', 'zest-job-map' ) . '</button></p></form></div>';
+		echo '</tbody></table><p><button class="button button-primary">' . esc_html__( 'Save', 'zest-job-map' ) . '</button></p></form>';
+		// Google buttons are their own small forms, outside the settings form.
+		if ( ZJM_GBP::has_client() ) {
+			echo '<h2>' . esc_html__( 'Google buttons', 'zest-job-map' ) . '</h2><p>';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline">';
+			wp_nonce_field( 'zjm_gbp_connect' );
+			echo '<input type="hidden" name="action" value="zjm_gbp_connect"><button class="button">' . esc_html( ZJM_GBP::connected() ? __( 'Connect Google again', 'zest-job-map' ) : __( 'Connect Google', 'zest-job-map' ) ) . '</button></form> ';
+			if ( ZJM_GBP::connected() ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline">';
+				wp_nonce_field( 'zjm_gbp_load' );
+				echo '<input type="hidden" name="action" value="zjm_gbp_load"><button class="button">' . esc_html__( 'Load my Google profiles', 'zest-job-map' ) . '</button></form>';
+			}
+			echo '</p>';
+		}
+		echo '</div>';
+	}
+
+	private static function gbp_settings( array $s ) {
+		echo '<h2>' . esc_html__( 'Google Business posts', 'zest-job-map' ) . '</h2>';
+		if ( ! ZJM_GBP::has_client() ) {
+			echo '<p>' . esc_html__( 'Not set up. Add ZJM_GOOGLE_CLIENT_ID and ZJM_GOOGLE_CLIENT_SECRET to wp-config.php (steps in the README).', 'zest-job-map' ) . '</p>';
+			echo '<p class="description">' . esc_html( 'Redirect URI to give Google: ' . ZJM_GBP::redirect_uri() ) . '</p>';
+			return;
+		}
+		echo '<p>' . esc_html( ZJM_GBP::connected() ? 'Google: connected. ' . ZJM_GBP::status_line() : 'Google: not connected. Press "Connect Google" at the bottom of this page.' ) . '</p>';
+		echo '<p class="description">' . esc_html( 'Redirect URI to give Google: ' . ZJM_GBP::redirect_uri() ) . '</p>';
+		self::check( 'gbp_on', __( 'Post approved jobs to Google', 'zest-job-map' ), $s['gbp_on'] );
+		self::text( 'gbp_per_day', __( 'Most Google posts a day', 'zest-job-map' ), $s['gbp_per_day'] );
+		$locs = ZJM_GBP::locations( false );
+		if ( $locs ) {
+			echo '<p>' . esc_html__( 'Profiles that get posts (each job goes to the closest one):', 'zest-job-map' ) . '</p>';
+			foreach ( $locs as $i => $loc ) {
+				echo '<label style="display:block"><input type="checkbox" name="gbp_loc[' . (int) $i . ']" value="1"' . checked( ! empty( $loc['on'] ), true, false ) . '> ' . esc_html( $loc['title'] . ( $loc['address'] ? ' — ' . $loc['address'] : '' ) . ( '' === $loc['lat'] ? ' (no map pin on Google)' : '' ) ) . '</label>';
+			}
+		}
 	}
 
 	public static function handle_settings() {
@@ -611,6 +652,13 @@ class ZJM_Admin {
 		ZJM_Settings::set( 'business_id', esc_url_raw( $p['business_id'] ) );
 		ZJM_Settings::set( 'indexnow', ! empty( $p['indexnow'] ) );
 		ZJM_Settings::set( 'ai_rules', sanitize_textarea_field( isset( $p['ai_rules'] ) ? $p['ai_rules'] : '' ) );
+		ZJM_Settings::set( 'gbp_on', ! empty( $p['gbp_on'] ) );
+		ZJM_Settings::set( 'gbp_per_day', min( 10, max( 1, isset( $p['gbp_per_day'] ) ? (int) $p['gbp_per_day'] : 1 ) ) );
+		$locs = ZJM_GBP::locations( false );
+		foreach ( $locs as $i => $loc ) {
+			$locs[ $i ]['on'] = ! empty( $p['gbp_loc'][ $i ] );
+		}
+		ZJM_Settings::set( 'gbp_locations', $locs );
 		ZJM_Display::changed(); // links and colors are in cached pages
 		$map = ZJM_Settings::get( 'service_map' );
 		foreach ( $map as $i => $rule ) {

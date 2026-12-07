@@ -79,12 +79,41 @@ Cards and map pins link to those pages. A city with no hub links to the Recent W
 - `zjm_quote` (quote button)
 - `zjm_pin` and `zjm_pin_open` (map pins)
 
-Not yet built:
-- "Write with AI"
-- Google Business posting (Phase 3)
-- hub stat lines from all FieldRoutes visits (the count line uses live jobs for now)
-- the RSS feed and IndexNow pings
-- the daily Slack note
+## What version 0.3 adds
+
+**Write with AI** (review screen). Claude reads the office notes, the job facts and up to 4 chosen photos, and fills in the title, write-up, Google post text, pests, where, home type and empty alt texts. It also warns about what it sees in the photos (a house number, a face, a car plate) and about any text that looks like a street name. The office still edits and approves; nothing goes live from the AI alone.
+- Turn it on with `define( 'ZJM_ANTHROPIC_API_KEY', '...' );` in wp-config.php (Claude Console → API keys).
+- Model: Claude Opus 5.5 (`claude-opus-5-5`). Change it with `define( 'ZJM_AI_MODEL', '...' );`.
+- If Claude declines a draft, Anthropic re-runs it on a fallback model (server-side fallbacks). To turn that off, remove the `fallbacks` line in `class-zjm-ai.php`.
+- Cost: about 2 to 5 cents a job. Settings shows this month's count and cost.
+- House style: Settings → Write with AI, one rule per line.
+
+**Office extras**
+- A live preview of the card on the review screen.
+- Approval is refused when the write-up copies a recent job by more than 80%.
+- Every day at 5 a.m.: jobs pending more than 30 days are rejected and their photos deleted.
+- Optional Slack note each morning with how many jobs wait: `define( 'ZJM_SLACK_WEBHOOK', 'https://hooks.slack.com/...' );`
+- Queue screen: a note when a city has enough live jobs to deserve a hub page.
+
+**Hub stats and FAQ**, read once a day from all finished FieldRoutes visits this year (not only the ones with photos):
+
+| Shortcode | Shows |
+| --- | --- |
+| `[zest_job_stats city="Rocklin"]` | "Zest finished 312 visits in Rocklin in 2026, most often for general pest control." and the latest visit date |
+| `[zest_job_faq city="Rocklin"]` | Questions and answers from those numbers, with FAQPage schema |
+
+**Feeds**
+- RSS of live jobs: `/feed/zest-jobs/`
+- IndexNow: when a job goes live or comes down, its hub, service and Recent Work pages are sent to Bing and others. Only on the live site. Switch in Settings.
+
+**Google Business posts**. Approved jobs with "Post this job to Google" ticked go to the closest of your Google profiles, with the cover photo and a "Learn more" button to the card. Office hours only (9 to 5), oldest first, 1 a day by default. Taking a job down deletes its Google post. Sensitive jobs and text that looks like a street are never sent. Only the live site posts.
+
+Set up (needs Google's approval of the Business Profile API first, which can take weeks):
+1. Google Cloud Console: make a project, ask for Business Profile API access, turn on "My Business Account Management", "My Business Business Information" and "Google My Business" APIs.
+2. Credentials → OAuth client, type Web. Add the redirect URI shown on the plugin's Settings page.
+3. In wp-config.php: `define( 'ZJM_GOOGLE_CLIENT_ID', '...' );` and `define( 'ZJM_GOOGLE_CLIENT_SECRET', '...' );`
+4. Settings → **Connect Google**. Google sends you back to a page with one line to paste into wp-config.php (`ZJM_GOOGLE_REFRESH_TOKEN`). The plugin does not save it.
+5. Settings → **Load my Google profiles**, untick any you don't want, tick "Post approved jobs to Google", Save.
 
 Map tiles come from OpenStreetMap. That's free with credit shown, but their rules ask heavy sites to use a paid tile service. If traffic grows, a tile key can be swapped in.
 
@@ -130,12 +159,17 @@ php tests/run.php
 ```
 
 This checks:
+- the stat summary
 - the blur (2,000 points: never under the minimum, never far off)
 - the FieldRoutes encoding
 - the service list
 - the street-address check
 
 ## Still to confirm on the live account
+
+- Google posting has never run against Google (not approved yet). It was tested against fake answers: post, refusal, delete on take-down.
+- Write with AI has never run against the real Claude API (no key here). Tested against a fake answer.
+- That FieldRoutes takes the stats search (`status` 1 with a `dateCompleted` filter), and how long the first year's read takes.
 
 - The field that holds a photo's file link in `document/get` with `includeDocumentLink=1`. The code takes `documentLink`, `link`, `documentURL` or `url`. If no photos copy, the Pull log will say "no photo could be copied".
 - That `servicedBy` is the tech on completed visits. It is for this office: 44 of 44 matched in the video work.

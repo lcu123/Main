@@ -93,7 +93,7 @@ class ZJM_Stats {
 		return sprintf( 'Stats: %d visits read, %d this year in all.', count( $rows ), count( $store['visits'] ) );
 	}
 
-	/** city => [ total, latest, services => [name => n] ] for the year. Visits with no city or a hidden service count only toward the total. */
+	/** city => [ total, latest, services => [name => n] ] for the year. A visit with no known city is left out; one with a hidden service counts toward its city total only. */
 	public static function summarize( array $store ) {
 		$out = array( 'year' => $store['year'], 'cities' => array() );
 		foreach ( $store['visits'] as $v ) {

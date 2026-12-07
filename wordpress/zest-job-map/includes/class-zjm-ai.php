@@ -258,6 +258,9 @@ class ZJM_AI {
 		}
 		$editor->resize( self::PHOTO_EDGE, self::PHOTO_EDGE, false );
 		$editor->set_quality( 80 );
+		if ( ! function_exists( 'wp_tempnam' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
 		$tmp   = wp_tempnam( 'zjm-ai' ) . '.jpg';
 		$saved = $editor->save( $tmp, 'image/jpeg' );
 		if ( is_wp_error( $saved ) || empty( $saved['path'] ) ) {

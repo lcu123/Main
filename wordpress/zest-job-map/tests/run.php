@@ -17,6 +17,9 @@ function wp_json_encode( $v ) { return json_encode( $v ); }
 require __DIR__ . '/../includes/class-zjm-settings.php';
 require __DIR__ . '/../includes/class-zjm-privacy.php';
 require __DIR__ . '/../includes/class-zjm-fr-client.php';
+require __DIR__ . '/../includes/class-zjm-stats.php';
+define( 'ZJM_CRON_HOOK', 'zjm_pull' );
+require __DIR__ . '/../includes/class-zjm-gbp.php';
 
 $fails = 0;
 function ok( $cond, $what ) {
@@ -77,6 +80,28 @@ ok( ! ZJM_Settings::is_sensitive( 'Pest Exclusion', 'Rodent Exclusion', false ),
 // Address check.
 ok( ZJM_Privacy::looks_like_address( 'Sealed gaps at 1234 Oak Ridge Dr today' ), 'finds a street address' );
 ok( ! ZJM_Privacy::looks_like_address( 'Sealed 12 entry points around the garage' ), 'a count is not an address' );
+
+// Stat summary: per city, latest date, services most-first; a visit with no known city is left out.
+$sum = ZJM_Stats::summarize( array(
+	'year'   => 2026,
+	'visits' => array( 1 => array( 1, 10, '2026-03-01' ), 2 => array( 1, 11, '2026-05-02' ), 3 => array( 1, 11, '2026-04-01' ), 4 => array( 2, 10, '2026-01-01' ), 5 => array( 9, 10, '2026-06-01' ) ),
+	'cities' => array( 1 => 'Rocklin', 2 => 'Roseville' ),
+	'types'  => array( 10 => 'General Pest Control', 11 => 'Rodent Exclusion' ),
+) );
+ok( 3 === $sum['cities']['Rocklin']['total'], 'Rocklin has 3 visits' );
+ok( '2026-05-02' === $sum['cities']['Rocklin']['latest'], 'latest visit date' );
+ok( array( 'Rodent Exclusion', 'General Pest Control' ) === array_keys( $sum['cities']['Rocklin']['services'] ), 'services most-first' );
+ok( 2 === count( $sum['cities'] ), 'no-city visit left out' );
+
+// Google: each job goes to the closest ticked profile; a profile with no pin only when nothing else has one.
+$locs = array(
+	array( 'path' => 'a', 'title' => 'Rocklin', 'lat' => 38.79, 'lng' => -121.24 ),
+	array( 'path' => 'b', 'title' => 'Sacramento', 'lat' => 38.58, 'lng' => -121.49 ),
+	array( 'path' => 'c', 'title' => 'No pin', 'lat' => '', 'lng' => '' ),
+);
+ok( 'Sacramento' === ZJM_GBP::closest( 38.55, -121.45, $locs )['title'], 'Elk Grove-ish point goes to Sacramento' );
+ok( 'Rocklin' === ZJM_GBP::closest( 38.80, -121.20, $locs )['title'], 'Loomis-ish point goes to Rocklin' );
+ok( 'No pin' === ZJM_GBP::closest( 38.80, -121.20, array( $locs[2] ) )['title'], 'one profile with no pin is still used' );
 
 echo $fails ? "$fails failed\n" : "all passed\n";
 exit( $fails ? 1 : 0 );
