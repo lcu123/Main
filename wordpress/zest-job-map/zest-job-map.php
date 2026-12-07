@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Zest Job Map
  * Description: Turns finished FieldRoutes visits with photos into job cards the office approves, then shows them on a map and in feeds.
- * Version: 0.2.0
+ * Version: 0.2.1
  * Requires PHP: 7.4
  * Author: Zest Lawn & Pest
  * Text Domain: zest-job-map
@@ -19,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ZJM_VERSION', '0.2.0' );
+define( 'ZJM_VERSION', '0.2.1' );
 define( 'ZJM_FILE', __FILE__ );
 define( 'ZJM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ZJM_CAP', 'zjm_approve_jobs' );
@@ -40,6 +40,7 @@ ZJM_Display::init();
 
 add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
 add_action( ZJM_Pull::MORE_HOOK, array( 'ZJM_Pull', 'run_more' ) );
+add_filter( 'wp_generate_attachment_metadata', array( 'ZJM_Photos', 'tag_sizes' ), 20, 2 );
 
 register_activation_hook( __FILE__, 'zjm_activate' );
 register_deactivation_hook( __FILE__, 'zjm_deactivate' );

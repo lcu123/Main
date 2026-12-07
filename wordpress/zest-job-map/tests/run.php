@@ -78,5 +78,38 @@ ok( ! ZJM_Settings::is_sensitive( 'Pest Exclusion', 'Rodent Exclusion', false ),
 ok( ZJM_Privacy::looks_like_address( 'Sealed gaps at 1234 Oak Ridge Dr today' ), 'finds a street address' );
 ok( ! ZJM_Privacy::looks_like_address( 'Sealed 12 entry points around the garage' ), 'a count is not an address' );
 
+
+// Geotag: the point written is the one read back, and nothing else is left in the file.
+if ( function_exists( 'imagecreatetruecolor' ) && function_exists( 'exif_read_data' ) ) {
+	if ( ! class_exists( 'ZJM_Photos' ) ) {
+		function get_attached_file( $id ) { return false; }
+		require __DIR__ . '/../includes/class-zjm-photos.php';
+	}
+	$tmp = tempnam( sys_get_temp_dir(), 'zjm' ) . '.jpg';
+	$img = imagecreatetruecolor( 40, 30 );
+	imagejpeg( $img, $tmp, 85 );
+	imagedestroy( $img );
+	ok( ZJM_Photos::has_no_gps( $tmp ), 'plain file has no GPS' );
+	ok( ZJM_Photos::geotag( $tmp, 38.79123, -121.23456 ), 'geotag writes' );
+	ok( ZJM_Photos::geotag( $tmp, 38.79123, -121.23456 ), 'geotag writes again over its own tag' );
+	$ex  = @exif_read_data( $tmp );
+	$deg = function ( $parts, $ref ) {
+		$v = 0;
+		foreach ( $parts as $i => $p ) {
+			list( $a, $b ) = explode( '/', $p );
+			$v += ( $a / $b ) / pow( 60, $i );
+		}
+		return in_array( $ref, array( 'S', 'W' ), true ) ? -$v : $v;
+	};
+	ok( is_array( $ex ) && isset( $ex['GPSLatitude'], $ex['GPSLongitude'] ), 'geotag readable by exif_read_data' );
+	if ( is_array( $ex ) && isset( $ex['GPSLatitude'] ) ) {
+		ok( abs( $deg( $ex['GPSLatitude'], $ex['GPSLatitudeRef'] ) - 38.79123 ) < 0.00001, 'latitude round-trips' );
+		ok( abs( $deg( $ex['GPSLongitude'], $ex['GPSLongitudeRef'] ) + 121.23456 ) < 0.00001, 'longitude round-trips' );
+		ok( ! isset( $ex['Make'] ) && ! isset( $ex['DateTimeOriginal'] ), 'no other tags written' );
+	}
+	ok( false !== @imagecreatefromjpeg( $tmp ), 'tagged file still opens as a picture' );
+	unlink( $tmp );
+}
+
 echo $fails ? "$fails failed\n" : "all passed\n";
 exit( $fails ? 1 : 0 );

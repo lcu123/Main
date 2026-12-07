@@ -10,6 +10,7 @@ Jobs have **no page of their own**: they will be cards and pins on city pages, s
   - on completed visits
   - for services the site shows
 - Copies each photo into the media library. It turns them upright and strips all metadata (GPS, camera, date) first. FieldRoutes' links die after 15 days, so the copy is made at pull time.
+- Then writes the job's **blurred** map point back into each photo as its GPS tag, on the full-size file and every size WordPress makes. The house's real point is never written. If the office switches a job to city level, its photos are tagged again with the wider point. WebP copies made by EWWW are not tagged.
 - Saves a map point blurred to about half a mile, never closer than a quarter mile to the house. The real point is never saved.
   - Bed bug, roach and indoor rodent jobs get a city-level pin (about 3 miles).
 - Skips:
@@ -131,12 +132,15 @@ php tests/run.php
 
 This checks:
 - the blur (2,000 points: never under the minimum, never far off)
+- the photo geotag (the point read back matches, nothing else is written)
 - the FieldRoutes encoding
 - the service list
 - the street-address check
 
 ## Still to confirm on the live account
 
-- The field that holds a photo's file link in `document/get` with `includeDocumentLink=1`. The code takes `documentLink`, `link`, `documentURL` or `url`. If no photos copy, the Pull log will say "no photo could be copied".
+(Confirmed Dec 6, 2026: `document/get` with `includeDocumentLink=1` returns the file link as `documentLink`.)
+
+
 - That `servicedBy` is the tech on completed visits. It is for this office: 44 of 44 matched in the video work.
 - How the No Website Photos flag shows in `customerFlag/get`: by code or by value. Both are checked.

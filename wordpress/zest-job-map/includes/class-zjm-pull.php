@@ -379,7 +379,7 @@ class ZJM_Pull {
 		wp_set_object_terms( $post_id, $city, 'zjm_city' );
 		wp_set_object_terms( $post_id, $public, 'zjm_service' );
 
-		// Photos: copied now, metadata stripped. A visit with no photo that copies is not kept.
+		// Photos: copied now, metadata stripped, then tagged with the blurred point. A visit with no photo that copies is not kept.
 		$max    = (int) ZJM_Settings::get( 'max_photos' );
 		$photos = array();
 		$stem   = sanitize_title( $public . '-' . $city . '-ca-' . str_replace( '-', '', $date ) );
@@ -391,7 +391,7 @@ class ZJM_Pull {
 				continue;
 			}
 			try {
-				$photos[] = ZJM_Photos::copy( $links[ $uid ], $post_id, $stem . '-' . ( ++$n ) );
+				$photos[] = ZJM_Photos::copy( $links[ $uid ], $post_id, $stem . '-' . ( ++$n ), $lat, $lng );
 			} catch ( Exception $e ) {
 				$errors[] = $e->getMessage();
 			}
