@@ -218,13 +218,24 @@ class ZJM_Admin {
 		echo '<div class="zjm-box"><h2>' . esc_html__( 'Step 1 — quick notes', 'zest-job-map' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'Tech notes from FieldRoutes are filled in. Office only: never shown on the site.', 'zest-job-map' ) . '</p>';
 		self::textarea( '_zjm_tech_notes', $m['_zjm_tech_notes'], 4 );
-		echo '<p class="description">' . esc_html__( '"Write with AI" comes in the next version. For now write the text below by hand.', 'zest-job-map' ) . '</p></div>';
+		if ( ZJM_AI::configured() && ! $locked ) {
+			echo '<p><button type="button" class="button button-secondary" id="zjm-ai" data-job="' . (int) $job->ID . '" data-nonce="' . esc_attr( wp_create_nonce( 'zjm_ai_' . $job->ID ) ) . '">' . esc_html__( 'Write with AI', 'zest-job-map' ) . '</button> <span id="zjm-ai-status" class="description"></span></p>';
+			echo '<p class="description">' . esc_html__( 'Claude reads these notes, the job facts and up to 4 chosen photos, then fills in the title, write-up, alt text and Google post. Check and edit before you approve.', 'zest-job-map' ) . '</p>';
+			echo '<div id="zjm-ai-warn" class="notice notice-warning inline" style="display:none"></div>';
+		} elseif ( ! ZJM_AI::configured() ) {
+			echo '<p class="description">' . esc_html__( 'Add ZJM_ANTHROPIC_API_KEY to wp-config.php to turn on "Write with AI".', 'zest-job-map' ) . '</p>';
+		}
+		echo '</div>';
 
 		echo '<div class="zjm-box"><h2>' . esc_html__( 'Step 2 — title and write-up', 'zest-job-map' ) . '</h2>';
 		self::text( 'post_title', __( 'Title', 'zest-job-map' ), $job->post_title );
 		echo '<div class="zjm-field"><label class="t">' . esc_html__( 'Write-up (2 to 4 sentences, no names or streets)', 'zest-job-map' ) . '</label>';
 		self::textarea( 'zjm_writeup', $m['zjm_writeup'], 5 );
 		echo '</div></div>';
+
+		// Preview of the card as visitors will see it, from what is saved.
+		echo '<div class="zjm-box"><h2>' . esc_html__( 'Preview', 'zest-job-map' ) . '</h2><p class="description">' . esc_html__( 'As it shows on the site, from the last save. Save draft to refresh it.', 'zest-job-map' ) . '</p>';
+		echo '<div style="max-width:380px">' . ZJM_Display::preview( $job->ID ) . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 		echo '</div><div>';
 
@@ -290,6 +301,73 @@ class ZJM_Admin {
 			echo '</div>';
 		}
 		echo '</div></div></form></div>';
+		self::ai_script();
+	}
+
+	/** Fills the form from a Claude draft. Nothing is saved until the office presses a button. */
+	private static function ai_script() {
+		?>
+		<script>
+		(function () {
+			var btn = document.getElementById('zjm-ai');
+			if (!btn) { return; }
+			var form = btn.closest('form');
+			var status = document.getElementById('zjm-ai-status');
+			var warn = document.getElementById('zjm-ai-warn');
+			function f(name) { return form.querySelector('[name="' + name + '"]'); }
+			btn.addEventListener('click', function () {
+				var typed = (f('post_title').value + f('zjm_writeup').value + f('_zjm_gbp_text').value).trim();
+				var auto = /^.+ in [^,]+$/.test(f('post_title').value) && !f('zjm_writeup').value.trim();
+				if (typed && !auto && !window.confirm('Replace the title, write-up and Google post you have typed?')) { return; }
+				var data = new FormData();
+				data.append('action', 'zjm_ai_write');
+				data.append('job', btn.dataset.job);
+				data.append('nonce', btn.dataset.nonce);
+				data.append('notes', f('_zjm_tech_notes').value);
+				data.append('service', f('service').value);
+				data.append('neighborhood', f('zjm_neighborhood').value);
+				data.append('city', f('zjm_city_name').value);
+				data.append('home_type', f('zjm_home_type').value);
+				data.append('where', f('zjm_where').value);
+				data.append('pests', f('pests').value);
+				var cover = form.querySelector('input[name="cover"]:checked');
+				var ids = [];
+				if (cover) { ids.push(cover.value); }
+				form.querySelectorAll('input[name="photos[]"]:checked').forEach(function (c) { if (ids.indexOf(c.value) < 0) { ids.push(c.value); } });
+				ids.forEach(function (id) { data.append('photos[]', id); });
+				btn.disabled = true;
+				status.textContent = 'Writing… this takes 10 to 30 seconds.';
+				warn.style.display = 'none';
+				fetch(window.ajaxurl, { method: 'POST', body: data, credentials: 'same-origin' })
+					.then(function (r) { return r.json(); })
+					.then(function (r) {
+						if (!r.success) { throw new Error(r.data && r.data.message ? r.data.message : 'Something went wrong.'); }
+						var d = r.data;
+						f('post_title').value = d.title;
+						f('zjm_writeup').value = d.writeup;
+						f('_zjm_gbp_text').value = d.gbp_text;
+						if (d.pests && !f('pests').value.trim()) { f('pests').value = d.pests; }
+						if (d.where && !f('zjm_where').value) { f('zjm_where').value = d.where; }
+						if (d.home_type && !f('zjm_home_type').value) { f('zjm_home_type').value = d.home_type; }
+						Object.keys(d.alt || {}).forEach(function (id) {
+							var box = f('alt[' + id + ']');
+							if (box && !box.value.trim()) { box.value = d.alt[id]; }
+						});
+						if (d.warnings && d.warnings.length) {
+							warn.innerHTML = '';
+							var p = document.createElement('p');
+							p.textContent = 'Claude noticed: ' + d.warnings.join(' · ');
+							warn.appendChild(p);
+							warn.style.display = '';
+						}
+						status.textContent = 'Done. Read it over and edit before you approve.';
+					})
+					.catch(function (e) { status.textContent = e.message; })
+					.then(function () { btn.disabled = false; });
+			});
+		})();
+		</script>
+		<?php
 	}
 
 	public static function handle_save() {
@@ -413,7 +491,31 @@ class ZJM_Admin {
 		if ( $cust && false !== strpos( $title . ' ' . $writeup, (string) $cust ) ) {
 			$out[] = 'The customer number shows in the text.';
 		}
+		$twin = self::copycat( $id, $writeup );
+		if ( $twin ) {
+			$out[] = 'The write-up reads almost the same as "' . $twin . '". Change it so each card says something of its own.';
+		}
 		return $out;
+	}
+
+	/** Title of a recent live job whose write-up matches this one by more than 80%, or ''. */
+	public static function copycat( $id, $writeup ) {
+		$writeup = strtolower( trim( (string) $writeup ) );
+		if ( strlen( $writeup ) < 40 ) {
+			return '';
+		}
+		$recent = get_posts( array( 'post_type' => ZJM_Post_Types::TYPE, 'post_status' => 'publish', 'posts_per_page' => 50, 'exclude' => array( (int) $id ), 'orderby' => 'date', 'order' => 'DESC' ) );
+		foreach ( $recent as $other ) {
+			$text = strtolower( trim( (string) get_post_meta( $other->ID, 'zjm_writeup', true ) ) );
+			if ( '' === $text ) {
+				continue;
+			}
+			similar_text( $writeup, $text, $pct );
+			if ( $pct > 80 ) {
+				return get_the_title( $other );
+			}
+		}
+		return '';
 	}
 
 	/* ---------- Log and settings ---------- */
@@ -422,6 +524,10 @@ class ZJM_Admin {
 		self::need_cap();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Pull log', 'zest-job-map' ) . '</h1>';
 		self::pull_line();
+		$daily = get_option( 'zjm_daily_last' );
+		if ( $daily ) {
+			echo '<p>' . esc_html( 'Daily run ' . $daily['at'] . ': ' . ( $daily['notes'] ? implode( ' ', $daily['notes'] ) : 'nothing to do.' ) ) . '</p>';
+		}
 		echo '<table class="widefat striped"><thead><tr>';
 		foreach ( array( 'Started', 'By', 'Result', 'FieldRoutes calls', 'Visits found', 'New jobs', 'Skipped', 'Notes' ) as $h ) {
 			echo '<th>' . esc_html( $h ) . '</th>';
@@ -461,6 +567,11 @@ class ZJM_Admin {
 		self::text( 'accent', __( 'Brand color for tags and buttons (#hex)', 'zest-job-map' ), $s['accent'] );
 		self::text( 'min_jobs', __( 'Hide a block with fewer jobs than', 'zest-job-map' ), $s['min_jobs'] );
 		self::text( 'business_id', __( 'Business record @id in schema (blank = your-site/#organization)', 'zest-job-map' ), $s['business_id'] );
+		self::check( 'indexnow', __( 'Tell Bing (IndexNow) when a page gets a new job', 'zest-job-map' ), $s['indexnow'] );
+		echo '<p class="description">' . esc_html( 'RSS feed of live jobs: ' . get_feed_link( ZJM_Feeds::FEED ) . ' · JSON feed: ' . rest_url( 'zjm/v1/jobs' ) ) . '</p>';
+		echo '<h2>' . esc_html__( 'Write with AI', 'zest-job-map' ) . '</h2>';
+		echo '<p>' . esc_html( ZJM_AI::configured() ? 'Claude API key: set in wp-config.php. Model: ' . ZJM_AI::model() . '. ' . ZJM_AI::usage_line() : 'Claude API key: not set. Add ZJM_ANTHROPIC_API_KEY to wp-config.php.' ) . '</p>';
+		echo '<div class="zjm-field"><label class="t" for="ai_rules">' . esc_html__( 'House style for drafts (one rule per line)', 'zest-job-map' ) . '</label><textarea id="ai_rules" name="ai_rules" rows="5" style="width:100%">' . esc_textarea( '' !== trim( (string) $s['ai_rules'] ) ? $s['ai_rules'] : ZJM_AI::default_rules() ) . '</textarea></div>';
 		echo '<h2>' . esc_html__( 'Services', 'zest-job-map' ) . '</h2><p class="description">' . esc_html__( 'A FieldRoutes service type goes to the first row whose words it contains. Unticked rows are never pulled.', 'zest-job-map' ) . '</p>';
 		echo '<table class="widefat"><thead><tr><th>' . esc_html__( 'On', 'zest-job-map' ) . '</th><th>' . esc_html__( 'Name on the site', 'zest-job-map' ) . '</th><th>' . esc_html__( 'FieldRoutes words', 'zest-job-map' ) . '</th></tr></thead><tbody>';
 		foreach ( $s['service_map'] as $i => $rule ) {
@@ -498,6 +609,8 @@ class ZJM_Admin {
 		ZJM_Settings::set( 'accent', sanitize_hex_color( $p['accent'] ) ? sanitize_hex_color( $p['accent'] ) : '#412065' );
 		ZJM_Settings::set( 'min_jobs', max( 1, (int) $p['min_jobs'] ) );
 		ZJM_Settings::set( 'business_id', esc_url_raw( $p['business_id'] ) );
+		ZJM_Settings::set( 'indexnow', ! empty( $p['indexnow'] ) );
+		ZJM_Settings::set( 'ai_rules', sanitize_textarea_field( isset( $p['ai_rules'] ) ? $p['ai_rules'] : '' ) );
 		ZJM_Display::changed(); // links and colors are in cached pages
 		$map = ZJM_Settings::get( 'service_map' );
 		foreach ( $map as $i => $rule ) {

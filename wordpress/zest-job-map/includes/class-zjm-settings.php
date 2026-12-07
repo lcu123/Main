@@ -47,7 +47,9 @@ class ZJM_Settings {
 			'quote_url'         => '/quote/',
 			'accent'            => '#412065',
 			'min_jobs'          => 3,                  // a block with fewer approved jobs hides itself
-			'business_id'       => '',                 // schema @id of the site's business record; blank = {home}/#organization
+			'business_id'       => '',
+			'indexnow'          => true,               // tell Bing etc. when a hub or service page gets a new job
+			'ai_rules'          => '',                 // house style for "Write with AI"; blank = built-in rules                 // schema @id of the site's business record; blank = {home}/#organization
 		);
 	}
 

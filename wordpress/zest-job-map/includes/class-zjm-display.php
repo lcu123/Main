@@ -144,6 +144,15 @@ class ZJM_Display {
 		return $html . self::schema( $jobs, self::describe( $filter ) );
 	}
 
+	/** One card with the card CSS, for the office's preview. */
+	public static function preview( $id ) {
+		$saved          = self::$css_done;
+		self::$css_done = false;
+		$html           = self::css() . '<div class="zjm-feed"><div class="zjm-cards" style="grid-template-columns:1fr">' . self::card( self::job( $id ), 'h3', true ) . '</div></div>';
+		self::$css_done = $saved;
+		return $html;
+	}
+
 	private static function card( array $j, $heading, $reviews ) {
 		$hub     = ZJM_Settings::hub_url( $j['city'] );
 		$svc_url = ZJM_Settings::service_url( $j['service'] );

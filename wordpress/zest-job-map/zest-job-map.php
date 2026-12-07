@@ -33,10 +33,18 @@ require_once ZJM_DIR . 'includes/class-zjm-photos.php';
 require_once ZJM_DIR . 'includes/class-zjm-pull.php';
 require_once ZJM_DIR . 'includes/class-zjm-admin.php';
 require_once ZJM_DIR . 'includes/class-zjm-display.php';
+require_once ZJM_DIR . 'includes/class-zjm-ai.php';
+require_once ZJM_DIR . 'includes/class-zjm-stats.php';
+require_once ZJM_DIR . 'includes/class-zjm-daily.php';
+require_once ZJM_DIR . 'includes/class-zjm-feeds.php';
 
 ZJM_Post_Types::init();
 ZJM_Admin::init();
 ZJM_Display::init();
+ZJM_AI::init();
+ZJM_Stats::init();
+ZJM_Daily::init();
+ZJM_Feeds::init();
 
 add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
 add_action( ZJM_Pull::MORE_HOOK, array( 'ZJM_Pull', 'run_more' ) );
@@ -61,9 +69,14 @@ function zjm_activate() {
 		wp_schedule_event( time() + 300, 'hourly', ZJM_CRON_HOOK );
 	}
 	ZJM_Settings::seed_defaults();
+	ZJM_Daily::ensure_scheduled();
+	ZJM_Feeds::key();
+	ZJM_Feeds::register();
+	flush_rewrite_rules( false );
 }
 
 function zjm_deactivate() {
 	wp_clear_scheduled_hook( ZJM_CRON_HOOK );
 	wp_clear_scheduled_hook( ZJM_Pull::MORE_HOOK );
+	wp_clear_scheduled_hook( ZJM_Daily::HOOK );
 }
