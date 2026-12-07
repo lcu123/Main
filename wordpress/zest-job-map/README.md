@@ -25,7 +25,68 @@ Jobs have **no page of their own**: they will be cards and pins on city pages, s
   - Approve, Save draft, Reject, or Skip this property
 - **Jobs → Pull log** shows each run. **Jobs → Settings** holds the service list, blur sizes and opt-out flag.
 
-Not in this version: nothing shows on the site yet. The map, feeds, schema and Recent Work page are Phase 2. "Write with AI" comes next. Google Business posting is Phase 3.
+- Pulls stay quick:
+  - photos are shrunk to 1600 px, and only as many are copied as a card can use (6)
+  - a run starts no new visit after 45 seconds; when work is left, another run follows a minute later
+  - **Pull now** runs in the background, so nobody waits on it
+
+## What version 0.2 adds (Phase 2: the website)
+
+You build each page in Elementor and drop in a Shortcode widget. The plugin makes no pages of its own.
+
+| Shortcode | Shows | Options |
+| --- | --- | --- |
+| `[zest_job_feed]` | Job cards | `city`, `service`, `limit` (12), `pages="yes"` for Newer/Older links, `reviews="no"`, `heading="h2"` |
+| `[zest_job_map]` | Map, with the cards under it | `city`, `service`, `height` (420), `feed="no"`, `limit`, `pages="no"` |
+| `[zest_job_count]` | "Zest finished 38 rodent exclusion jobs in Rocklin in 2026." | `city`, `service`, `year` |
+
+- Filters use names or slugs and take more than one value: `city="roseville,rocklin" service="rodent-exclusion"`.
+- A block with fewer than 3 live jobs hides itself. The number is set in Settings.
+
+Where the blocks go:
+- **City hub** ("Recent jobs in Rocklin"): `[zest_job_count city="rocklin"]`, then `[zest_job_map city="rocklin"]`.
+- **Recent Work page**: `[zest_job_map]` with no filter.
+- **Service pages**: `[zest_job_feed service="rodent-exclusion" limit="6"]`.
+- **Home page**: `[zest_job_feed limit="8"]`.
+
+Then go to **Jobs → Settings → Website** and list:
+- each hub page, e.g. `Rocklin = /recent-work/rocklin/`
+- each service page, e.g. `Rodent Exclusion = /rodent-control/`
+
+Cards and map pins link to those pages. A city with no hub links to the Recent Work page. The queue tells you when a city has enough live jobs to deserve a hub.
+
+**Speed**
+- Cards are plain HTML printed by the server. Their CSS (about 3 KB) is inline, so there's no extra file to fetch.
+- Photos have their size set, `srcset` and lazy loading. Extra photos sit in a closed "See all photos" box and load only when opened.
+- The map box has a fixed height. The map script (Leaflet, served from your own site) loads only when the map scrolls into view.
+- Pins and counts are cached. When a job goes live, changes or comes down, the plugin clears the cache and tells Breeze to clear its page cache.
+- If Flying Scripts delays scripts, keep `zjm` off its list, or the map waits for a click.
+
+**Crawling**
+- Every card's text, photos and links are in the page HTML, so they read fine with scripts off.
+- Each block adds JSON-LD: an `ItemList` of the jobs. Each job is an `Article` with:
+  - the photos as `ImageObject`
+  - a `Service` with `provider` set to the business record
+  - the blurred `Place`
+  - the review, when shown
+- No `AggregateRating`.
+- Hub pages are ordinary WordPress pages, so All in One SEO adds them to the sitemap and gives them breadcrumbs.
+- `/wp-json/zjm/v1/jobs` is a read-only JSON feed of live jobs, public fields only.
+
+**Tracking.** GA4 events:
+- `zjm_open` (card opened)
+- `zjm_service` and `zjm_hub` (tag clicks)
+- `zjm_quote` (quote button)
+- `zjm_pin` and `zjm_pin_open` (map pins)
+
+Not yet built:
+- "Write with AI"
+- Google Business posting (Phase 3)
+- hub stat lines from all FieldRoutes visits (the count line uses live jobs for now)
+- the RSS feed and IndexNow pings
+- the daily Slack note
+
+Map tiles come from OpenStreetMap. That's free with credit shown, but their rules ask heavy sites to use a paid tile service. If traffic grows, a tile key can be swapped in.
 
 ## Install
 

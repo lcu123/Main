@@ -2,12 +2,13 @@
 /**
  * Plugin Name: Zest Job Map
  * Description: Turns finished FieldRoutes visits with photos into job cards the office approves, then shows them on a map and in feeds.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires PHP: 7.4
  * Author: Zest Lawn & Pest
  * Text Domain: zest-job-map
  *
- * Phase 1: pull from FieldRoutes, privacy scrub, office queue and review. Nothing is public yet.
+ * Phase 1: pull from FieldRoutes, privacy scrub, office queue and review.
+ * Phase 2: job cards, map and count line as shortcodes for Elementor pages, with schema.
  *
  * Keys live in wp-config.php, never in the database:
  *   define( 'ZJM_FR_BASE_URL', 'https://zestlawnpest.fieldroutes.com' );
@@ -18,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ZJM_VERSION', '0.1.0' );
+define( 'ZJM_VERSION', '0.2.0' );
 define( 'ZJM_FILE', __FILE__ );
 define( 'ZJM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ZJM_CAP', 'zjm_approve_jobs' );
@@ -31,9 +32,11 @@ require_once ZJM_DIR . 'includes/class-zjm-fr-client.php';
 require_once ZJM_DIR . 'includes/class-zjm-photos.php';
 require_once ZJM_DIR . 'includes/class-zjm-pull.php';
 require_once ZJM_DIR . 'includes/class-zjm-admin.php';
+require_once ZJM_DIR . 'includes/class-zjm-display.php';
 
 ZJM_Post_Types::init();
 ZJM_Admin::init();
+ZJM_Display::init();
 
 add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
 add_action( ZJM_Pull::MORE_HOOK, array( 'ZJM_Pull', 'run_more' ) );

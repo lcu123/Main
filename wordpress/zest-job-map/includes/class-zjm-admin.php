@@ -72,6 +72,7 @@ class ZJM_Admin {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Jobs', 'zest-job-map' ) . '</h1>';
 		self::notice();
 		self::pull_line();
+		self::hub_note();
 
 		echo '<ul class="subsubsub">';
 		$links = array();
@@ -138,6 +139,24 @@ class ZJM_Admin {
 		echo '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin-bottom:8px">';
 		wp_nonce_field( 'zjm_pull_now' );
 		echo '<input type="hidden" name="action" value="zjm_pull_now"><button class="button">' . esc_html__( 'Pull now', 'zest-job-map' ) . '</button></form>';
+	}
+
+	/** Cities with live jobs but no hub page in Settings: a sign a new Elementor page is worth making. */
+	private static function hub_note() {
+		$terms = get_terms( array( 'taxonomy' => 'zjm_city', 'hide_empty' => false ) );
+		$need  = array();
+		foreach ( is_wp_error( $terms ) ? array() : $terms as $t ) {
+			if ( ZJM_Settings::has_hub( $t->name ) ) {
+				continue;
+			}
+			$q = new WP_Query( array( 'post_type' => ZJM_Post_Types::TYPE, 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids', 'tax_query' => array( array( 'taxonomy' => 'zjm_city', 'terms' => $t->term_id ) ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+			if ( $q->found_posts >= (int) ZJM_Settings::get( 'min_jobs' ) ) {
+				$need[] = sprintf( '%s (%d live jobs)', $t->name, $q->found_posts );
+			}
+		}
+		if ( $need ) {
+			echo '<div class="notice notice-info"><p>' . esc_html( 'No hub page yet for: ' . implode( ', ', $need ) . '. Make a "Recent jobs in …" page in Elementor, then add it under Jobs → Settings. Until then these jobs link to Recent Work.' ) . '</p></div>';
+		}
 	}
 
 	public static function handle_pull_now() {
@@ -365,7 +384,7 @@ class ZJM_Admin {
 			update_post_meta( $id, '_zjm_approved_by', get_current_user_id() );
 			update_post_meta( $id, '_zjm_approved_at', current_time( 'mysql' ) );
 		}
-		self::back( admin_url( 'admin.php?page=' . self::SLUG ), 'Approved. It goes on the site when the map and feeds ship in the next version.' );
+		self::back( admin_url( 'admin.php?page=' . self::SLUG ), 'Approved. It is live on every page with a matching job block.' );
 	}
 
 	/** Every reason a job cannot go live yet. Empty means it can. */
@@ -434,6 +453,14 @@ class ZJM_Admin {
 		self::text( 'repeat_days', __( 'One job per property and service every this many days', 'zest-job-map' ), $s['repeat_days'] );
 		self::text( 'max_photos', __( 'Most photos per job', 'zest-job-map' ), $s['max_photos'] );
 		self::text( 'last_pull', __( 'Pull photos added after (FieldRoutes time)', 'zest-job-map' ), $s['last_pull'] ? $s['last_pull'] : $s['pull_start'] . ' 00:00:00' );
+		echo '<h2>' . esc_html__( 'Website', 'zest-job-map' ) . '</h2>';
+		echo '<div class="zjm-field"><label class="t" for="hubs">' . esc_html__( 'City hub pages, one per line: Rocklin = /recent-work/rocklin/', 'zest-job-map' ) . '</label><textarea id="hubs" name="hubs" rows="6" style="width:100%">' . esc_textarea( ZJM_Settings::pairs_text( (array) $s['hubs'] ) ) . '</textarea></div>';
+		echo '<div class="zjm-field"><label class="t" for="service_pages">' . esc_html__( 'Service pages, one per line: Rodent Exclusion = /rodent-control/', 'zest-job-map' ) . '</label><textarea id="service_pages" name="service_pages" rows="6" style="width:100%">' . esc_textarea( ZJM_Settings::pairs_text( (array) $s['service_pages'] ) ) . '</textarea></div>';
+		self::text( 'recent_work_url', __( 'Recent Work page (cities with no hub link here)', 'zest-job-map' ), $s['recent_work_url'] );
+		self::text( 'quote_url', __( 'Get a quote link', 'zest-job-map' ), $s['quote_url'] );
+		self::text( 'accent', __( 'Brand color for tags and buttons (#hex)', 'zest-job-map' ), $s['accent'] );
+		self::text( 'min_jobs', __( 'Hide a block with fewer jobs than', 'zest-job-map' ), $s['min_jobs'] );
+		self::text( 'business_id', __( 'Business record @id in schema (blank = your-site/#organization)', 'zest-job-map' ), $s['business_id'] );
 		echo '<h2>' . esc_html__( 'Services', 'zest-job-map' ) . '</h2><p class="description">' . esc_html__( 'A FieldRoutes service type goes to the first row whose words it contains. Unticked rows are never pulled.', 'zest-job-map' ) . '</p>';
 		echo '<table class="widefat"><thead><tr><th>' . esc_html__( 'On', 'zest-job-map' ) . '</th><th>' . esc_html__( 'Name on the site', 'zest-job-map' ) . '</th><th>' . esc_html__( 'FieldRoutes words', 'zest-job-map' ) . '</th></tr></thead><tbody>';
 		foreach ( $s['service_map'] as $i => $rule ) {
@@ -464,6 +491,14 @@ class ZJM_Admin {
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/', $last ) ) {
 			ZJM_Settings::set( 'last_pull', strlen( $last ) === 10 ? $last . ' 00:00:00' : $last );
 		}
+		ZJM_Settings::set( 'hubs', ZJM_Settings::parse_pairs( sanitize_textarea_field( $p['hubs'] ) ) );
+		ZJM_Settings::set( 'service_pages', ZJM_Settings::parse_pairs( sanitize_textarea_field( $p['service_pages'] ) ) );
+		ZJM_Settings::set( 'recent_work_url', sanitize_text_field( $p['recent_work_url'] ) );
+		ZJM_Settings::set( 'quote_url', sanitize_text_field( $p['quote_url'] ) );
+		ZJM_Settings::set( 'accent', sanitize_hex_color( $p['accent'] ) ? sanitize_hex_color( $p['accent'] ) : '#412065' );
+		ZJM_Settings::set( 'min_jobs', max( 1, (int) $p['min_jobs'] ) );
+		ZJM_Settings::set( 'business_id', esc_url_raw( $p['business_id'] ) );
+		ZJM_Display::changed(); // links and colors are in cached pages
 		$map = ZJM_Settings::get( 'service_map' );
 		foreach ( $map as $i => $rule ) {
 			if ( isset( $p['map'][ $i ]['match'] ) ) {

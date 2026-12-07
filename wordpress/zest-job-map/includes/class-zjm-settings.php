@@ -40,6 +40,14 @@ class ZJM_Settings {
 			'repeat_days'       => 30,
 			'max_photos'        => 6,
 			'service_map'       => self::default_service_map(),
+			// Website display.
+			'hubs'              => array(),            // city name => URL of its "Recent jobs in ..." page, made in Elementor
+			'service_pages'     => array(),            // public service name => URL of its service page
+			'recent_work_url'   => '/recent-work/',    // where a city with no hub links to
+			'quote_url'         => '/quote/',
+			'accent'            => '#412065',
+			'min_jobs'          => 3,                  // a block with fewer approved jobs hides itself
+			'business_id'       => '',                 // schema @id of the site's business record; blank = {home}/#organization
 		);
 	}
 
@@ -90,6 +98,63 @@ class ZJM_Settings {
 		}
 		// Indoor rodent work is sensitive too.
 		return $inside && 'Rodent Exclusion' === $public_service;
+	}
+
+	/** URL for a city's hub, else the Recent Work page. */
+	public static function hub_url( $city ) {
+		foreach ( (array) self::get( 'hubs' ) as $name => $url ) {
+			if ( 0 === strcasecmp( trim( $name ), trim( (string) $city ) ) ) {
+				return self::abs_url( $url );
+			}
+		}
+		return self::abs_url( self::get( 'recent_work_url' ) );
+	}
+
+	/** URL for a service page, or '' when none is set. */
+	public static function service_url( $service ) {
+		foreach ( (array) self::get( 'service_pages' ) as $name => $url ) {
+			if ( 0 === strcasecmp( trim( $name ), trim( (string) $service ) ) ) {
+				return self::abs_url( $url );
+			}
+		}
+		return '';
+	}
+
+	public static function has_hub( $city ) {
+		foreach ( array_keys( (array) self::get( 'hubs' ) ) as $name ) {
+			if ( 0 === strcasecmp( trim( $name ), trim( (string) $city ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function abs_url( $url ) {
+		$url = trim( (string) $url );
+		if ( '' === $url ) {
+			return '';
+		}
+		return 0 === strpos( $url, '/' ) && function_exists( 'home_url' ) ? home_url( $url ) : $url;
+	}
+
+	/** "Rocklin = /recent-work/rocklin/" lines <-> array. */
+	public static function parse_pairs( $text ) {
+		$out = array();
+		foreach ( preg_split( '/\r?\n/', (string) $text ) as $line ) {
+			$parts = explode( '=', $line, 2 );
+			if ( 2 === count( $parts ) && '' !== trim( $parts[0] ) && '' !== trim( $parts[1] ) ) {
+				$out[ trim( $parts[0] ) ] = trim( $parts[1] );
+			}
+		}
+		return $out;
+	}
+
+	public static function pairs_text( array $pairs ) {
+		$lines = array();
+		foreach ( $pairs as $k => $v ) {
+			$lines[] = $k . ' = ' . $v;
+		}
+		return implode( "\n", $lines );
 	}
 
 	public static function fr_configured() {
