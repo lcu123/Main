@@ -36,6 +36,7 @@ ZJM_Post_Types::init();
 ZJM_Admin::init();
 
 add_action( ZJM_CRON_HOOK, array( 'ZJM_Pull', 'run_cron' ) );
+add_action( ZJM_Pull::MORE_HOOK, array( 'ZJM_Pull', 'run_more' ) );
 
 register_activation_hook( __FILE__, 'zjm_activate' );
 register_deactivation_hook( __FILE__, 'zjm_deactivate' );
@@ -61,4 +62,5 @@ function zjm_activate() {
 
 function zjm_deactivate() {
 	wp_clear_scheduled_hook( ZJM_CRON_HOOK );
+	wp_clear_scheduled_hook( ZJM_Pull::MORE_HOOK );
 }

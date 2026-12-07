@@ -20,7 +20,12 @@ class ZJM_Pull {
 	const LOG_TABLE     = 'zjm_sync_log';
 	const LOCK          = 'zjm_pull_lock';
 	const SKIP_OPTION   = 'zjm_skip_properties';
-	const JOBS_PER_RUN  = 25; // photo copies are slow; the rest waits for the next hour
+	const JOBS_PER_RUN  = 25;   // most visits started in one run
+	const TIME_BUDGET   = 45;   // seconds: no new visit is started after this, so a web request never times out
+	const MORE_HOOK     = 'zjm_pull_more'; // one-off run a minute later while a backlog is left, or after "Pull now"
+
+	private static $started = 0.0;
+	private static $left    = false;
 
 	public static function create_log_table() {
 		global $wpdb;
@@ -60,7 +65,9 @@ class ZJM_Pull {
 		if ( get_transient( self::LOCK ) ) {
 			return array( 'result' => 'busy', 'notes' => array( 'A pull is already running.' ) );
 		}
-		set_transient( self::LOCK, 1, 30 * MINUTE_IN_SECONDS );
+		set_transient( self::LOCK, time(), 15 * MINUTE_IN_SECONDS );
+		self::$started = microtime( true );
+		self::$left    = false;
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 900 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
@@ -94,7 +101,28 @@ class ZJM_Pull {
 			array( 'id' => $log_id )
 		);
 		ZJM_Settings::set( 'last_run', current_time( 'mysql' ) );
+		if ( self::$left && 'ok' === $sum['result'] ) {
+			self::schedule_more( 60 ); // a backlog clears in minutes, not hours
+		}
 		return $sum;
+	}
+
+	/** Run a pull in the background soon, without making anyone wait for it. */
+	public static function schedule_more( $delay = 0 ) {
+		if ( ! wp_next_scheduled( self::MORE_HOOK ) ) {
+			wp_schedule_single_event( time() + $delay, self::MORE_HOOK );
+		}
+		if ( 0 === $delay && function_exists( 'spawn_cron' ) ) {
+			spawn_cron(); // start it now; the server cron also picks it up within 15 minutes
+		}
+	}
+
+	public static function run_more() {
+		self::run( 'catch-up' );
+	}
+
+	public static function running() {
+		return (bool) get_transient( self::LOCK );
 	}
 
 	private static function pull( ZJM_FR_Client $fr, array &$sum ) {
@@ -141,17 +169,6 @@ class ZJM_Pull {
 		$later   = array_slice( $by_appt, self::JOBS_PER_RUN, null, true );
 		$by_appt = array_slice( $by_appt, 0, self::JOBS_PER_RUN, true );
 
-		// The next pull starts just before the oldest photo left for later, so nothing is missed.
-		if ( $later ) {
-			$cut = null;
-			foreach ( $later as $group ) {
-				foreach ( $group as $d ) {
-					$cut = ( null === $cut || $d['dateAdded'] < $cut ) ? $d['dateAdded'] : $cut;
-				}
-			}
-			$newest = gmdate( 'Y-m-d H:i:s', strtotime( $cut ) - 1 );
-			$sum['notes'][] = count( $later ) . ' visits wait for the next pull.';
-		}
 		if ( ! $by_appt ) {
 			ZJM_Settings::set( 'last_pull', $newest );
 			return;
@@ -164,14 +181,16 @@ class ZJM_Pull {
 				$appts[ (int) $a['appointmentID'] ] = $a;
 			}
 		}
+		$handled = array();
 		foreach ( array_keys( $by_appt ) as $id ) {
 			if ( ! isset( $appts[ $id ] ) ) {
 				$sum['skipped']++;
 				$sum['notes'][] = "Visit $id: not completed.";
+				$handled[ $id ] = true;
 			}
 		}
 		if ( ! $appts ) {
-			ZJM_Settings::set( 'last_pull', $newest );
+			ZJM_Settings::set( 'last_pull', self::next_start( $newest, $by_appt, $handled, $later, $sum ) );
 			return;
 		}
 
@@ -236,8 +255,13 @@ class ZJM_Pull {
 			if ( $why ) {
 				$sum['skipped']++;
 				$sum['notes'][] = "Visit $id: $why.";
+				$handled[ $id ] = true;
 				continue;
 			}
+			if ( microtime( true ) - self::$started > self::TIME_BUDGET ) {
+				break; // the rest is left for the next run
+			}
+			$handled[ $id ] = true;
 
 			try {
 				self::create_job( $a, $cust, $desc, $public, $tag, $by_appt[ $id ], $links, $techs, isset( $reviews[ $id ] ) ? $reviews[ $id ] : null );
@@ -251,7 +275,32 @@ class ZJM_Pull {
 			$sum['notes'][] = 'Service types not shown on the site: ' . implode( ', ', array_keys( $unmapped ) );
 		}
 
-		ZJM_Settings::set( 'last_pull', $newest );
+		ZJM_Settings::set( 'last_pull', self::next_start( $newest, $by_appt, $handled, $later, $sum ) );
+	}
+
+	/**
+	 * Where the next pull starts: just before the oldest photo of any visit not handled yet, so nothing is missed.
+	 * Visits already handled are not made twice: a job's FieldRoutes visit ID is checked before anything is made.
+	 */
+	private static function next_start( $newest, array $by_appt, array $handled, array $later, array &$sum ) {
+		$left = $later;
+		foreach ( $by_appt as $id => $group ) {
+			if ( empty( $handled[ $id ] ) ) {
+				$left[ $id ] = $group;
+			}
+		}
+		if ( ! $left ) {
+			return $newest;
+		}
+		$cut = null;
+		foreach ( $left as $group ) {
+			foreach ( $group as $d ) {
+				$cut = ( null === $cut || $d['dateAdded'] < $cut ) ? $d['dateAdded'] : $cut;
+			}
+		}
+		self::$left     = true;
+		$sum['notes'][] = count( $left ) . ' visits wait for the next run, a minute from now.';
+		return gmdate( 'Y-m-d H:i:s', strtotime( $cut ) - 1 );
 	}
 
 	private static function create_job( $a, $cust, $desc, $public, $tag, $docs, $links, $techs, $review ) {
@@ -338,7 +387,7 @@ class ZJM_Pull {
 		$errors = array();
 		foreach ( $docs as $d ) {
 			$uid = (int) $d['uploadID'];
-			if ( empty( $links[ $uid ] ) || count( $photos ) >= $max * 2 ) {
+			if ( empty( $links[ $uid ] ) || count( $photos ) >= $max ) { // copy only as many as a card can use
 				continue;
 			}
 			try {

@@ -130,6 +130,11 @@ class ZJM_Admin {
 			echo '<strong>' . esc_html__( 'FieldRoutes keys are not in wp-config.php yet, so nothing is pulled.', 'zest-job-map' ) . '</strong> ';
 		}
 		echo esc_html( $last ? sprintf( __( 'Last pull: %s ago.', 'zest-job-map' ), human_time_diff( strtotime( $last ), current_time( 'timestamp' ) ) ) : __( 'No pull yet.', 'zest-job-map' ) );
+		if ( ZJM_Pull::running() ) {
+			echo ' <strong>' . esc_html__( 'A pull is running now.', 'zest-job-map' ) . '</strong>';
+		} elseif ( wp_next_scheduled( ZJM_Pull::MORE_HOOK ) ) {
+			echo ' ' . esc_html__( 'Another run is lined up.', 'zest-job-map' );
+		}
 		echo '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin-bottom:8px">';
 		wp_nonce_field( 'zjm_pull_now' );
 		echo '<input type="hidden" name="action" value="zjm_pull_now"><button class="button">' . esc_html__( 'Pull now', 'zest-job-map' ) . '</button></form>';
@@ -138,11 +143,11 @@ class ZJM_Admin {
 	public static function handle_pull_now() {
 		self::need_cap();
 		check_admin_referer( 'zjm_pull_now' );
-		$sum = ZJM_Pull::run( 'office' );
-		$msg = 'ok' === $sum['result']
-			? sprintf( 'Pull done: %d new, %d skipped.', $sum['created'], $sum['skipped'] )
-			: 'Pull: ' . $sum['result'] . ( $sum['notes'] ? ' — ' . $sum['notes'][ count( $sum['notes'] ) - 1 ] : '' );
-		self::back( admin_url( 'admin.php?page=' . self::SLUG ), $msg );
+		if ( ! ZJM_Settings::fr_configured() ) {
+			self::back( admin_url( 'admin.php?page=' . self::SLUG ), 'FieldRoutes keys are not in wp-config.php yet.', true );
+		}
+		ZJM_Pull::schedule_more( 0 ); // runs in the background; nobody waits on photo copies
+		self::back( admin_url( 'admin.php?page=' . self::SLUG ), 'Pull started in the background. New jobs show here in a minute or two; the Pull log has the details.' );
 	}
 
 	/* ---------- Review ---------- */

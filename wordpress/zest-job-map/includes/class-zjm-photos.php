@@ -8,6 +8,9 @@ defined( 'ABSPATH' ) || exit;
 
 class ZJM_Photos {
 
+	/** Longest side kept, in pixels. Phone photos are 4000+; the site never shows one wider than 1600. Smaller files copy and resize faster. */
+	const MAX_EDGE = 1600;
+
 	/**
 	 * @param string $url       FieldRoutes documentLink.
 	 * @param int    $post_id   Job the photo belongs to.
@@ -59,11 +62,15 @@ class ZJM_Photos {
 	 */
 	public static function strip( $path, $type ) {
 		$out = $path . '-clean.jpg';
+		$max = self::MAX_EDGE;
 		if ( class_exists( 'Imagick' ) ) {
 			try {
 				$im = new Imagick( $path );
 				if ( method_exists( $im, 'autoOrient' ) ) {
 					$im->autoOrient();
+				}
+				if ( max( $im->getImageWidth(), $im->getImageHeight() ) > $max ) {
+					$im->scaleImage( $max, $max, true );
 				}
 				$im->stripImage();
 				$im->setImageFormat( 'jpeg' );
@@ -87,6 +94,15 @@ class ZJM_Photos {
 			$turn = array( 3 => 180, 6 => -90, 8 => 90 );
 			if ( ! empty( $exif['Orientation'] ) && isset( $turn[ $exif['Orientation'] ] ) ) {
 				$img = imagerotate( $img, $turn[ $exif['Orientation'] ], 0 );
+			}
+		}
+		$w = imagesx( $img );
+		$h = imagesy( $img );
+		if ( max( $w, $h ) > $max ) {
+			$scaled = $w >= $h ? imagescale( $img, $max ) : imagescale( $img, (int) round( $w * $max / $h ), $max );
+			if ( $scaled ) {
+				imagedestroy( $img );
+				$img = $scaled;
 			}
 		}
 		$ok = imagejpeg( $img, $out, 85 ); // GD writes no EXIF at all
