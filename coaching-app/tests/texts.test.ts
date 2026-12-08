@@ -53,7 +53,7 @@ describe("scheduled texts", () => {
     expect(row.state).toBe("sent");
   });
 
-  it("sends nothing at night, on other days, or once the slot is stale", async () => {
+  it("sends nothing on other days, too early, or once the slot is stale", async () => {
     const db = await freshDb();
     await ready(db);
     const quo = fakeQuo();
@@ -103,16 +103,16 @@ describe("scheduled texts", () => {
     expect(quo.sent).toHaveLength(3);
   });
 
-  it("skips a follow-up that would land at night instead of sending it next morning", async () => {
+  it("sends at night too: a late check-in and its follow-up", async () => {
     const db = await freshDb();
-    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", clientPhone: CLIENT_PHONE, checkInSchedule: [{ day: 3, time: "19:00" }] });
+    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", clientPhone: CLIENT_PHONE, checkInSchedule: [{ day: 3, time: "22:00" }] });
     await finishOnboarding(db, client, true);
     const quo = fakeQuo();
     const d = (iso: string) => ({ send: quo.send, email: fakeEmail().email, now: pt(iso) });
-    await tick(db, d("2026-12-16T19:00:00"));
-    await tick(db, d("2026-12-16T23:30:00"));
+    await tick(db, d("2026-12-16T22:05:00"));
+    await tick(db, d("2026-12-17T02:10:00"));
     await tick(db, d("2026-12-17T08:00:00"));
-    expect(quo.sent).toHaveLength(1);
+    expect(quo.sent).toHaveLength(2);
   });
 
   it("reminds him the evening before the call, once", async () => {

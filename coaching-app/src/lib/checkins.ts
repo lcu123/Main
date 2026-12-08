@@ -5,7 +5,7 @@ import { getProfile } from "./profile";
 import type { Inbound, Sender } from "./quo";
 import type { Emailer } from "./notify";
 import { UserError, type Actor } from "./tasks";
-import { atLocal, isWakingHours, local, parseHm, shortWhen, ymd } from "./time";
+import { atLocal, local, parseHm, shortWhen, ymd } from "./time";
 import {
   APP_NAME,
   CHECKIN_TEXTS_NO_TASK,
@@ -78,7 +78,6 @@ export async function tick(db: DB, deps: Deps): Promise<TickAction[]> {
   const p = await getProfile(db);
   const { client } = await people(db);
   if (!client?.phone || p.textsPaused || !p.agreedAt) return done;
-  if (!isWakingHours(now)) return done;
 
   const today = ymd(now);
   const weekday = local(now).weekday;

@@ -25,7 +25,7 @@ A progress bar shows "N / 9". Answers save as he goes; Back keeps them.
 | 5 | 3/5: Biggest opportunities | `opportunities` |
 | 6 | 4/5: What has stopped you | `blockers` |
 | 7 | 5/5: Ambitions outside work | `outsideAmbitions` |
-| 8 | Schedule: weekly call day and time, his mobile, check-in text days and times (8am–8pm) | profile + his phone |
+| 8 | Schedule: weekly call day and time, his mobile, check-in text days and times (any hour) | profile + his phone |
 | 9 | Agreements, with a required "I agree to show up each and every week" box | `agreedAt`; sets the first call |
 
 Until he agrees, every page sends him back to onboarding. The answers stay editable on the Profile page.
@@ -93,7 +93,7 @@ Finishing saves a call record (length, feeling, per-task review, wins, roadblock
 The client sees "Your coach starts the call" and can follow the script on his own screen. A call started by mistake can be thrown away.
 
 ## 4. Texts between calls
-Runs every 15 minutes (`npm run tick` on Railway, or `/api/cron/tick` from any scheduler). Nothing goes out before 8am or after 8pm Pacific, while paused, or before onboarding is done.
+Runs every 15 minutes (`npm run tick` on Railway, or `/api/cron/tick` from any scheduler). Texts go out at any hour, day or night (Pacific time). Nothing goes out while paused or before onboarding is done.
 
 - **Check-in** at each day/time he picked (sent within 2 hours of it), naming his top committed task, rotating between message wordings:
   "Hey, it's check-in time. How's "Write the job ad" going? Reply 1 = not started, 2 = in progress, 3 = done."
@@ -121,6 +121,6 @@ Payments, upsells, courses, videos, shipping or personal-detail forms, public si
 `users`, `login_failures`, `profile` (one row: answers, schedule, settings), `milestones`, `tasks` (type, leverage answers and %, status, commit week, steps, hours, coach note), `calls`, `check_ins` (texts out and replies), `inbound_messages` (stops a resent webhook counting twice), `files`.
 
 ## Tested
-- 36 logic tests (`npm test`) on a real in-memory Postgres: leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, waking hours, follow-ups, reminders, numbers it may text), replies, webhook signatures.
+- 36 logic tests (`npm test`) on a real in-memory Postgres: leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, night-time sends, follow-ups, reminders, numbers it may text), replies, webhook signatures.
 - A Playwright click-through as both people at desktop and phone width, with screenshots in `screenshots/`:
   login, all of onboarding, tasks and types, the scorer, a whole weekly call, check-in texts and a reply that marks a task done, files, settings, stats.

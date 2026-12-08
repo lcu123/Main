@@ -102,7 +102,7 @@ export const ONBOARDING = {
     callLabel: "Weekly call (in person)",
     phoneLabel: "Your mobile number for check-in texts",
     checkInsLabel: "Check-in texts",
-    checkInsHelp: "Texts only go out between 8am and 8pm Pacific.",
+    checkInsHelp: "Texts go out at the times you pick, day or night (Pacific time).",
   },
   agreements: {
     title: "How to get the most out of your weekly call",

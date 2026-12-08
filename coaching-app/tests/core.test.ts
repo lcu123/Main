@@ -158,11 +158,20 @@ describe("onboarding", () => {
     expect(local(p.nextCallAt!).weekday).toBe(1);
   });
 
-  it("won't schedule texts at night", async () => {
+  it("schedules texts at any hour, day or night", async () => {
     const db = await freshDb();
-    await expect(
-      saveSchedule(db, client, { callDay: 1, callTime: "06:00", clientPhone: "9165550100", checkInSchedule: [{ day: 3, time: "21:00" }] }),
-    ).rejects.toThrow(/8am and 8pm/);
+    await saveSchedule(db, client, {
+      callDay: 1,
+      callTime: "06:00",
+      clientPhone: "9165550100",
+      checkInSchedule: [{ day: 3, time: "21:00" }, { day: 4, time: "02:30" }],
+      reminderTime: "22:00",
+    });
+    const p = await getProfile(db);
+    expect(p.checkInSchedule).toEqual([
+      { day: 3, time: "21:00" },
+      { day: 4, time: "02:30" },
+    ]);
   });
 });
 

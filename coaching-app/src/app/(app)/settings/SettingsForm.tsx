@@ -32,12 +32,12 @@ export function SettingsForm(props: {
       <label htmlFor="phone">Client mobile (the only number that gets check-in texts)</label>
       <input id="phone" name="phone" type="tel" inputMode="tel" defaultValue={props.phone} required />
       <label>Check-in texts</label>
-      <small className="muted">Texts only go out between 8am and 8pm Pacific.</small>
+      <small className="muted">Texts go out at the times you pick, day or night (Pacific time).</small>
       <div style={{ marginTop: "0.5rem" }}>
         <SlotsEditor initial={props.slots} />
       </div>
       <label htmlFor="reminderTime">Reminder the day before the call, at</label>
-      <input id="reminderTime" name="reminderTime" type="time" defaultValue={props.reminderTime} min="08:00" max="19:59" />
+      <input id="reminderTime" name="reminderTime" type="time" defaultValue={props.reminderTime} />
       <label htmlFor="coachAlert">When he replies, tell the coach by</label>
       <select id="coachAlert" name="coachAlert" defaultValue={props.coachAlert}>
         <option value="email">Email</option>

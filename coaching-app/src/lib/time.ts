@@ -3,19 +3,10 @@ import { DateTime } from "luxon";
 /** The office's time zone. Every schedule in the app is in this zone. */
 export const ZONE = process.env.APP_TIME_ZONE || "America/Los_Angeles";
 
-/** Texts only go out between these hours (local). */
-export const WAKING_START = 8;
-export const WAKING_END = 20;
-
 export const DAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function local(d: Date | DateTime = new Date()): DateTime {
   return (d instanceof Date ? DateTime.fromJSDate(d) : d).setZone(ZONE);
-}
-
-export function isWakingHours(now: Date): boolean {
-  const h = local(now).hour;
-  return h >= WAKING_START && h < WAKING_END;
 }
 
 /** "HH:MM" -> [h, m]; throws on bad input. */

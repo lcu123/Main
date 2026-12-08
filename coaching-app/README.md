@@ -91,7 +91,7 @@ Every other text on that inbox (cold-outbound replies) is ignored. It only ever 
 2. Set `TEXTS_MODE=live` on **both** app and texts-cron.
 3. Watch the Check-ins tab. To pause for a week: Settings → Pause all texts.
 
-Texts only go out 8am–8pm Pacific. Quo bills per text; a normal week is about 4–6 texts.
+Texts go out at the times picked, day or night (Pacific time). Quo bills per text; a normal week is about 4–6 texts.
 Running the text check more often is safe: each text is claimed once and never sent twice.
 
 ### Other hosts

@@ -50,7 +50,6 @@ function checkSlots(slots: CheckInSlot[]): CheckInSlot[] {
   for (const s of slots) {
     if (!Number.isInteger(s.day) || s.day < 1 || s.day > 7) throw new UserError("Pick a day for each check-in.");
     const [h, m] = parseHm(s.time);
-    if (h < 8 || h >= 20) throw new UserError("Check-in texts can only go out between 8am and 8pm.");
     const time = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
     const key = `${s.day}-${time}`;
     if (seen.has(key)) continue;
@@ -90,8 +89,11 @@ export async function saveSchedule(
     throw e instanceof UserError ? e : new UserError("Check the check-in times.");
   }
   if (input.reminderTime) {
-    const [h] = parseHm(input.reminderTime);
-    if (h < 8 || h >= 20) throw new UserError("The reminder can only go out between 8am and 8pm.");
+    try {
+      parseHm(input.reminderTime);
+    } catch {
+      throw new UserError("Pick a reminder time.");
+    }
   }
   if (input.coachAlert && !["email", "text", "off"].includes(input.coachAlert)) throw new UserError("Pick how the coach hears about replies.");
 

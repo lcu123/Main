@@ -27,8 +27,6 @@ export function SlotsEditor({ initial }: { initial: CheckInSlot[] }) {
             type="time"
             name="ciTime"
             value={s.time}
-            min="08:00"
-            max="19:59"
             aria-label={`Text ${i + 1} time`}
             onChange={(e) => setSlots(slots.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)))}
             style={{ flex: "1.2 1 0", minWidth: 0 }}
