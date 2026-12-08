@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { currentUser, endSession, startSession } from "@/lib/session";
-import { changePassword, checkLogin } from "@/lib/users";
+import { clearPendingLogin, codeSecret, currentUser, endSession, pendingLogin, setPendingLogin, startSession } from "@/lib/session";
+import { checkCode, requestCode } from "@/lib/users";
+import { quoSend } from "@/lib/quo";
 import { files, type CheckInSlot, type CoachAlert, type TaskReview, type TaskType } from "@/lib/schema";
 import * as T from "@/lib/tasks";
 import * as P from "@/lib/profile";
@@ -42,25 +43,57 @@ const num = (v: FormDataEntryValue | null): number | null => {
 
 // ------------------------------------------------------------------ login
 
-export async function loginAction(_prev: Result, form: FormData): Promise<Result> {
-  const r = await checkLogin(getDb(), String(form.get("email") ?? ""), String(form.get("password") ?? ""));
-  if (!r.ok) return { error: r.error };
+export type LoginState = { step: "who" | "code"; error?: string; sentTo?: string };
+
+/** Step 1: find the login by email or mobile and text a code to its own phone. */
+export async function sendCodeAction(_prev: LoginState, form: FormData): Promise<LoginState> {
+  const who = String(form.get("who") ?? "");
+  const r = await requestCode(getDb(), { send: quoSend, secret: codeSecret() }, who);
+  switch (r.state) {
+    case "not_found":
+      return { step: "who", error: "No login matches that email or mobile number." };
+    case "no_phone":
+      return { step: "who", error: "That login has no mobile number on file, so a code can't be sent." };
+    case "too_many":
+      return { step: "who", error: "Too many codes asked for. Wait 15 minutes and try again." };
+    case "send_failed":
+      console.error("Login code text failed:", r.error);
+      return { step: "who", error: "The text didn't go through. Try again in a minute." };
+    case "test_mode":
+      console.log(`[test mode, not texted] login code for user ${r.userId}: ${r.code}`);
+      await setPendingLogin(r.userId);
+      return { step: "code", sentTo: r.phoneHint };
+    case "sent":
+      await setPendingLogin(r.userId);
+      return { step: "code", sentTo: r.phoneHint };
+  }
+}
+
+/** Step 2: check the code and log in. */
+export async function checkCodeAction(prev: LoginState, form: FormData): Promise<LoginState> {
+  const uid = await pendingLogin();
+  if (!uid) return { step: "who", error: "That code has run out. Send a new one." };
+  const r = await checkCode(getDb(), { secret: codeSecret() }, uid, String(form.get("code") ?? ""));
+  if (!r.ok) return { step: "code", sentTo: prev.sentTo, error: r.error };
+  await clearPendingLogin();
   await startSession(r.user.id);
   redirect("/");
+}
+
+/** One action for the login form: "send" texts a code, "check" logs in, "back" starts again. */
+export async function loginStepAction(prev: LoginState, form: FormData): Promise<LoginState> {
+  const go = String(form.get("go") ?? "");
+  if (go === "check") return checkCodeAction(prev, form);
+  if (go === "back") {
+    await clearPendingLogin();
+    return { step: "who" };
+  }
+  return sendCodeAction(prev, form);
 }
 
 export async function logoutAction() {
   await endSession();
   redirect("/login");
-}
-
-export async function changePasswordAction(_prev: Result, form: FormData): Promise<Result> {
-  const u = await currentUser();
-  if (!u) redirect("/login");
-  const next = String(form.get("next") ?? "");
-  if (next !== String(form.get("again") ?? "")) return { error: "The new passwords don't match." };
-  const err = await changePassword(getDb(), u.id, String(form.get("current") ?? ""), next);
-  return err ? { error: err } : { ok: "Password changed." };
 }
 
 // ------------------------------------------------------------------ tasks

@@ -34,6 +34,46 @@ export async function endSession() {
   (await cookies()).delete(COOKIE);
 }
 
+// Between "text me a code" and "here is the code": who the code was sent to. Signed, 15 minutes.
+const PENDING = "su_pending";
+const PENDING_MIN = 15;
+
+export async function setPendingLogin(userId: number) {
+  const token = await new SignJWT({ pend: userId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${PENDING_MIN}m`)
+    .sign(secret());
+  (await cookies()).set(PENDING, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/login",
+    maxAge: PENDING_MIN * 60,
+  });
+}
+
+export async function pendingLogin(): Promise<number | null> {
+  const token = (await cookies()).get(PENDING)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    const uid = Number(payload.pend);
+    return Number.isInteger(uid) && uid > 0 ? uid : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingLogin() {
+  (await cookies()).delete({ name: PENDING, path: "/login" });
+}
+
+/** The key login codes are hashed with. */
+export function codeSecret(): string {
+  return new TextDecoder().decode(secret());
+}
+
 export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;

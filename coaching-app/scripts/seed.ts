@@ -1,13 +1,13 @@
 /**
- * Creates (or updates) the two logins. Run once after the first migrate, and again to reset a password.
- * Reads: CLIENT_EMAIL CLIENT_PASSWORD CLIENT_NAME CLIENT_PHONE COACH_EMAIL COACH_PASSWORD COACH_NAME COACH_PHONE
- * With no password for a person, only their name (and phone, if given) changes; their password stays.
- * With neither email nor password for a person, they are left alone.
+ * Makes (or updates) the two logins. There are no passwords: each person logs in with a code
+ * texted to their mobile, so each needs a phone number.
+ * Reads: CLIENT_EMAIL CLIENT_NAME CLIENT_PHONE COACH_EMAIL COACH_NAME COACH_PHONE
+ * A person with no email set is left alone. A phone left empty keeps the number on file.
  */
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/lib/schema";
-import { updateUserDetails, upsertUser } from "../src/lib/users";
+import { upsertUser } from "../src/lib/users";
 import { getProfile, toE164 } from "../src/lib/profile";
 import type { DB } from "../src/lib/db";
 
@@ -32,28 +32,12 @@ for (const role of ["client", "coach"] as const) {
     process.exit(1);
   }
   const email = process.env[`${P}_EMAIL`]?.trim() || "";
-  const password = process.env[`${P}_PASSWORD`]?.trim() || "";
-  if (!email && !password) {
+  if (!email) {
     console.log(`${role}: left as it is.`);
     continue;
   }
-  if (!password) {
-    const found = await updateUserDetails(db, { email: need(`${P}_EMAIL`), name: need(`${P}_NAME`), role, phone });
-    if (!found) {
-      console.error(`No ${role} login with that email. Set ${P}_PASSWORD to make one.`);
-      process.exit(1);
-    }
-    console.log(`${role}: ${email} (name${phone ? " and phone" : ""} updated, password kept)`);
-    continue;
-  }
-  await upsertUser(db, {
-    email: need(`${P}_EMAIL`),
-    password,
-    name: need(`${P}_NAME`),
-    role,
-    phone,
-  });
-  console.log(`${role}: ${email}`);
+  await upsertUser(db, { email, name: need(`${P}_NAME`), role, phone });
+  console.log(`${role}: ${email}${phone ? "" : " (phone kept)"}`);
 }
 await getProfile(db);
 await client.end();

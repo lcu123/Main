@@ -21,7 +21,6 @@ export type Role = "client" | "coach";
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
   role: text("role").$type<Role>().notNull(),
   name: text("name").notNull(),
   phone: text("phone"), // E.164
@@ -36,6 +35,23 @@ export const loginFailures = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("login_failures_email_at").on(t.email, t.at)],
+);
+
+/** One-time login codes, texted to the person's own mobile. Only a keyed hash of the code is kept. */
+export const loginCodes = pgTable(
+  "login_codes",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    wrongTries: integer("wrong_tries").notNull().default(0),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("login_codes_user_created").on(t.userId, t.createdAt)],
 );
 
 export type CheckInSlot = { day: number; time: string }; // day: 1 = Monday ... 7 = Sunday; time "HH:MM"

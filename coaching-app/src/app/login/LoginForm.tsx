@@ -1,18 +1,46 @@
 "use client";
 import { useActionState } from "react";
-import { loginAction, type Result } from "../actions";
+import { loginStepAction, type LoginState } from "../actions";
 
 export function LoginForm() {
-  const [state, action, pending] = useActionState<Result, FormData>(loginAction, {});
+  const [state, action, pending] = useActionState<LoginState, FormData>(loginStepAction, { step: "who" });
+
+  if (state.step === "code") {
+    return (
+      <form action={action}>
+        <p style={{ marginTop: 0 }}>
+          We texted a 6-digit code to <strong>{state.sentTo}</strong>. It works for 10 minutes.
+        </p>
+        <label htmlFor="code">Code</label>
+        <input
+          id="code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9 ]{6,7}"
+          maxLength={7}
+          required
+          autoFocus
+        />
+        {state.error && <div className="error" role="alert">{state.error}</div>}
+        <button className="btn block" style={{ marginTop: "1rem" }} name="go" value="check" disabled={pending}>
+          {pending ? "Checking..." : "Log in"}
+        </button>
+        <button className="linkbtn" style={{ marginTop: "0.75rem" }} name="go" value="back" formNoValidate disabled={pending}>
+          Start again
+        </button>
+      </form>
+    );
+  }
+
   return (
     <form action={action}>
-      <label htmlFor="email">Email</label>
-      <input id="email" name="email" type="email" autoComplete="username" required />
-      <label htmlFor="password">Password</label>
-      <input id="password" name="password" type="password" autoComplete="current-password" required />
+      <label htmlFor="who">Email or mobile number</label>
+      <input id="who" name="who" type="text" inputMode="email" autoComplete="username" required autoFocus />
+      <small className="muted">We'll text a login code to the mobile number on file.</small>
       {state.error && <div className="error" role="alert">{state.error}</div>}
-      <button className="btn block" style={{ marginTop: "1rem" }} disabled={pending}>
-        {pending ? "Logging in..." : "Log in"}
+      <button className="btn block" style={{ marginTop: "1rem" }} name="go" value="send" disabled={pending}>
+        {pending ? "Sending..." : "Text me a code"}
       </button>
     </form>
   );

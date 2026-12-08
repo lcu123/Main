@@ -6,7 +6,6 @@ import { users } from "@/lib/schema";
 import { local } from "@/lib/time";
 import { SettingsForm } from "./SettingsForm";
 import { NextCallForm } from "./NextCallForm";
-import { PasswordForm } from "./PasswordForm";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -37,9 +36,10 @@ export default async function SettingsPage() {
           <NextCallForm date={next?.toISODate() ?? ""} time={next?.toFormat("HH:mm") ?? p.callTime} />
         </section>
         <section className="card">
-          <h2>Your password</h2>
-          <p className="muted">Signed in as {user.email}.</p>
-          <PasswordForm />
+          <h2>Your login</h2>
+          <p className="muted">
+            Signed in as {user.email}. Login codes are texted to {user.phone ? formatPhone(user.phone) : "no number yet"}.
+          </p>
         </section>
       </div>
     </main>

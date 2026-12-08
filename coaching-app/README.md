@@ -29,7 +29,7 @@ set -a; . ./.env.local; set +a; npm run db:migrate && npm run db:seed
 npm run dev
 ```
 
-Open http://localhost:3000 and log in with the email and password you put in `.env.local`.
+Open http://localhost:3000 and log in with the email you put in `.env.local`. With texts in test mode the login code is printed in the server log instead of texted.
 Texts stay in test mode (logged in the Check-ins tab, never sent) unless `TEXTS_MODE=live`.
 
 ```bash
@@ -69,15 +69,15 @@ On **texts-cron**: `DATABASE_URL`, `APP_TIME_ZONE`, `TEXTS_MODE`, `QUO_FROM_NUMB
 and `APP_URL` = `https://${{app.RAILWAY_PUBLIC_DOMAIN}}`. Keep `TEXTS_MODE` the same on both.
 
 ### Make the two logins (once)
-1. On **app**, add `CLIENT_NAME`, `CLIENT_EMAIL`, `CLIENT_PASSWORD` (10+ characters), `CLIENT_PHONE`,
-   and the same four `COACH_*` lines.
+1. On **app**, add `CLIENT_NAME`, `CLIENT_EMAIL`, `CLIENT_PHONE`, and the same three `COACH_*` lines.
 2. Deploy. The pre-deploy step sees `CLIENT_EMAIL` and makes (or resets) both logins.
-3. Delete the eight `CLIENT_*` / `COACH_*` variables again. Change each password in Settings after the first login.
+3. Clear `CLIENT_EMAIL` and `COACH_EMAIL` again, so later deploys leave the logins alone.
 
 There is no sign-up page; these two are the only accounts.
 
-To change a name later without touching passwords: set `CLIENT_EMAIL` (or `COACH_EMAIL`) and `CLIENT_NAME`
-(or `COACH_NAME`), leave the passwords empty, deploy, then clear the email again.
+There are no passwords. Each person logs in with their email or mobile number and a 6-digit code texted to the
+mobile on file (from `QUO_FROM_NUMBER`). To change a name or phone later: set that person's email, name and phone,
+deploy, then clear the email again. A phone left empty keeps the number on file.
 
 ### Texts: Quo webhook
 1. Quo → Settings → Webhooks → new webhook. URL: `https://<app address>/api/quo/webhook`. Event: **message.received**. Limit it to the Cold Outbound number if Quo offers that.
@@ -107,12 +107,12 @@ every 15 minutes, which needs Vercel Pro). Any Postgres works for `DATABASE_URL`
 | `src/app/` | Pages and the three API routes (`api/quo/webhook`, `api/cron/tick`, `api/files/[id]`). |
 | `src/components/` | Task row, type menu, leverage scorer and radar, charts. |
 | `drizzle/` | Database migrations (made by `npx drizzle-kit generate` after changing `src/lib/schema.ts`). |
-| `tests/` | 36 tests of the logic on an in-memory Postgres, including texts and webhook signatures. |
+| `tests/` | 49 tests of the logic on an in-memory Postgres, including texts, login codes and webhook signatures. |
 
 ## Safety rules built in
 - Texts are test-only unless `TEXTS_MODE=live`. A failed or timed-out send is never retried (no double texts).
 - Each scheduled text is claimed once in the database, so two cron calls at once can't both send it.
 - The app can only text the two numbers in its own user table.
 - Webhooks without a valid Quo signature, or more than 5 minutes old, are refused.
-- Login locks for 15 minutes after 10 wrong passwords. Sessions are signed cookies, 30 days.
+- Login is by a 6-digit code texted to the person's own mobile. A code works once, for 10 minutes, and dies after 5 wrong tries; 3 codes per 15 minutes at most; 10 wrong codes lock the login for 15 minutes. Only a keyed hash of each code is stored. Sessions are signed cookies, 30 days.
 - Uploaded files are always downloaded, never opened in the browser, and only for a logged-in user.

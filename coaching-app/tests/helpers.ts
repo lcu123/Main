@@ -17,8 +17,8 @@ export async function freshDb(): Promise<DB> {
   const db = drizzle(pg, { schema }) as unknown as DB;
   await migrate(drizzle(pg), { migrationsFolder: "drizzle" });
   await db.insert(users).values([
-    { id: 1, email: "him@example.com", passwordHash: "x", role: "client", name: "Client", phone: CLIENT_PHONE },
-    { id: 2, email: "her@example.com", passwordHash: "x", role: "coach", name: "Coach", phone: COACH_PHONE },
+    { id: 1, email: "him@example.com", role: "client", name: "Client", phone: CLIENT_PHONE },
+    { id: 2, email: "her@example.com", role: "coach", name: "Coach", phone: COACH_PHONE },
   ]);
   return db;
 }
