@@ -76,6 +76,9 @@ and `APP_URL` = `https://${{app.RAILWAY_PUBLIC_DOMAIN}}`. Keep `TEXTS_MODE` the 
 
 There is no sign-up page; these two are the only accounts.
 
+To change a name later without touching passwords: set `CLIENT_EMAIL` (or `COACH_EMAIL`) and `CLIENT_NAME`
+(or `COACH_NAME`), leave the passwords empty, deploy, then clear the email again.
+
 ### Texts: Quo webhook
 1. Quo → Settings → Webhooks → new webhook. URL: `https://<app address>/api/quo/webhook`. Event: **message.received**. Limit it to the Cold Outbound number if Quo offers that.
 2. Copy its signing secret (starts with `whsec_`) into **app** as `QUO_WEBHOOK_SECRET`.

@@ -48,6 +48,22 @@ export async function upsertUser(
     .onConflictDoUpdate({ target: users.email, set: { passwordHash, role: input.role, name: input.name, phone: input.phone } });
 }
 
+/** Changes an existing login's name (and phone, when given) and leaves its password alone. */
+export async function updateUserDetails(
+  db: DB,
+  input: { email: string; role: Role; name: string; phone: string | null },
+): Promise<boolean> {
+  const email = input.email.trim().toLowerCase();
+  const set: { name: string; phone?: string } = { name: input.name };
+  if (input.phone) set.phone = input.phone;
+  const changed = await db
+    .update(users)
+    .set(set)
+    .where(and(eq(users.email, email), eq(users.role, input.role)))
+    .returning({ id: users.id });
+  return changed.length > 0;
+}
+
 export async function changePassword(db: DB, userId: number, current: string, next: string): Promise<string | null> {
   const [u] = await db.select().from(users).where(eq(users.id, userId));
   if (!u || !(await bcrypt.compare(current, u.passwordHash))) return "Your current password is wrong.";
