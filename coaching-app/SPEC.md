@@ -4,8 +4,8 @@ A private app for one client and one coach (his wife). It gives their weekly
 coaching a fixed shape: plan big, pick the highest-leverage work, commit out
 loud once a week, and get a nudge by text in between.
 
-Built with Next.js (App Router), Postgres (Supabase) through Drizzle, hosted on
-Vercel. Texts through Quo, coach emails through Resend. All screen text is in
+Built with Next.js (App Router), Postgres through Drizzle, hosted on
+Railway. Texts through Quo, coach emails through Resend. All screen text is in
 `src/content/words.ts`.
 
 ## People and access
@@ -93,7 +93,7 @@ Finishing saves a call record (length, feeling, per-task review, wins, roadblock
 The client sees "Your coach starts the call" and can follow the script on his own screen. A call started by mistake can be thrown away.
 
 ## 4. Texts between calls
-Runs every 15 minutes (`/api/cron/tick`). Nothing goes out before 8am or after 8pm Pacific, while paused, or before onboarding is done.
+Runs every 15 minutes (`npm run tick` on Railway, or `/api/cron/tick` from any scheduler). Nothing goes out before 8am or after 8pm Pacific, while paused, or before onboarding is done.
 
 - **Check-in** at each day/time he picked (sent within 2 hours of it), naming his top committed task, rotating between message wordings:
   "Hey, it's check-in time. How's "Write the job ad" going? Reply 1 = not started, 2 = in progress, 3 = done."
