@@ -24,8 +24,11 @@ export function ScheduleForm(props: { callDay: number; callTime: string; phone: 
         </select>
         <input type="time" name="callTime" defaultValue={props.callTime} aria-label="Call time" required style={{ flex: "1 1 140px" }} />
       </div>
-      <label htmlFor="phone">{S.phoneLabel}</label>
-      <input id="phone" name="phone" type="tel" inputMode="tel" defaultValue={props.phone} placeholder="(916) 555-1234" required />
+      <label>{S.phoneLabel}</label>
+      <p style={{ margin: "0.25rem 0 0" }}>
+        <strong>{props.phone || "None on file"}</strong>
+      </p>
+      <small>{S.phoneHelp}</small>
       <label>{S.checkInsLabel}</label>
       <small>{S.checkInsHelp}</small>
       <div style={{ marginTop: "0.5rem" }}>

@@ -138,7 +138,6 @@ describe("onboarding", () => {
     await saveSchedule(db, client, {
       callDay: 1,
       callTime: "6:00",
-      clientPhone: "(916) 555-0100",
       checkInSchedule: [
         { day: 5, time: "12:00" },
         { day: 3, time: "12:00" },
@@ -163,7 +162,6 @@ describe("onboarding", () => {
     await saveSchedule(db, client, {
       callDay: 1,
       callTime: "06:00",
-      clientPhone: "9165550100",
       checkInSchedule: [{ day: 3, time: "21:00" }, { day: 4, time: "02:30" }],
       reminderTime: "22:00",
     });

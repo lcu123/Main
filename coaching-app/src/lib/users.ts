@@ -1,7 +1,7 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import type { DB } from "./db";
-import { loginCodes, loginFailures, users, type Role, type User } from "./schema";
+import { loginCodes, users, type Role, type User } from "./schema";
 import { toE164 } from "./profile";
 import type { Sender } from "./quo";
 
@@ -11,13 +11,17 @@ export const CODE_MINUTES = 10;
 export const CODE_MAX_TRIES = 5;
 /** At most this many codes per login in WINDOW_MIN minutes, so nobody can flood a phone. */
 export const CODES_PER_WINDOW = 3;
-/** Wrong codes, across all codes, before a login is locked for WINDOW_MIN minutes. */
-export const MAX_FAILS = 10;
 export const WINDOW_MIN = 15;
+/**
+ * At most this many codes per login a day. With CODE_MAX_TRIES this caps guessing at 50 a day
+ * (odds of 1 in 20,000 a day against a 6-digit code). A redeploy clears all codes.
+ */
+export const CODES_PER_DAY = 10;
 
 export type CodeRequest =
-  | { state: "sent"; userId: number; phoneHint: string }
-  | { state: "test_mode"; userId: number; phoneHint: string; code: string }
+  | { state: "sent"; userId: number; nonce: string }
+  | { state: "maybe_sent"; userId: number; nonce: string }
+  | { state: "test_mode"; userId: number; nonce: string; code: string }
   | { state: "not_found" }
   | { state: "no_phone" }
   | { state: "too_many" }
@@ -26,8 +30,8 @@ export type CodeRequest =
 export type CodeCheck = { ok: true; user: User } | { ok: false; error: string };
 
 /** Keyed hash of a code; the code itself is never stored. */
-function hashCode(secret: string, userId: number, code: string): string {
-  return createHmac("sha256", secret).update(`${userId}:${code}`).digest("hex");
+function hashCode(secret: string, userId: number, nonce: string, code: string): string {
+  return createHmac("sha256", secret).update(`${userId}:${nonce}:${code}`).digest("hex");
 }
 
 function sameHex(a: string, b: string): boolean {
@@ -36,9 +40,9 @@ function sameHex(a: string, b: string): boolean {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 
-/** "(•••) •••-2576" */
-export function phoneHint(e164: string): string {
-  return `(•••) •••-${e164.slice(-4)}`;
+/** A random value for a pending login that matches no code (used when no login was found). */
+export function blankNonce(): string {
+  return randomBytes(16).toString("hex");
 }
 
 /** Finds a login by its email, or by its mobile number in any common US format. */
@@ -55,21 +59,28 @@ export async function findLogin(db: DB, raw: string): Promise<User | null> {
   return u ?? null;
 }
 
-function failKey(userId: number) {
-  return `user:${userId}`;
+/**
+ * Runs `fn` in a transaction that holds this login's lock, so two requests for the same login
+ * take turns. Without it, a burst of requests could all pass a limit before any of them is counted.
+ */
+async function forLogin<T>(db: DB, userId: number, fn: (tx: DB) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(7413, ${userId})`);
+    return fn(tx as unknown as DB);
+  });
 }
 
-async function locked(db: DB, userId: number, now: Date): Promise<boolean> {
-  const since = new Date(now.getTime() - WINDOW_MIN * 60_000);
+async function countSince(db: DB, userId: number, since: Date): Promise<number> {
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
-    .from(loginFailures)
-    .where(and(eq(loginFailures.email, failKey(userId)), gte(loginFailures.at, since)));
-  return n >= MAX_FAILS;
+    .from(loginCodes)
+    .where(and(eq(loginCodes.userId, userId), gte(loginCodes.createdAt, since)));
+  return n;
 }
 
 /**
- * Texts a fresh 6-digit code to the login's own mobile. Any older unused code stops working.
+ * Texts a fresh 6-digit code to the login's own mobile. The code works only from the browser that
+ * asked for it (the nonce in its pending cookie), so someone else asking for a code never cancels yours.
  * In test mode (TEXTS_MODE not "live") nothing is sent and the code comes back for the log.
  */
 export async function requestCode(db: DB, deps: { send: Sender; secret: string; now?: Date }, raw: string): Promise<CodeRequest> {
@@ -77,82 +88,87 @@ export async function requestCode(db: DB, deps: { send: Sender; secret: string; 
   const u = await findLogin(db, raw);
   if (!u) return { state: "not_found" };
   if (!u.phone) return { state: "no_phone" };
-  if (await locked(db, u.id, now)) return { state: "too_many" };
-
-  const since = new Date(now.getTime() - WINDOW_MIN * 60_000);
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(loginCodes)
-    .where(and(eq(loginCodes.userId, u.id), gte(loginCodes.createdAt, since)));
-  if (n >= CODES_PER_WINDOW) return { state: "too_many" };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  await db.update(loginCodes).set({ usedAt: now }).where(and(eq(loginCodes.userId, u.id), isNull(loginCodes.usedAt)));
-  const [row] = await db
-    .insert(loginCodes)
-    .values({ userId: u.id, codeHash: hashCode(deps.secret, u.id, code), createdAt: now, expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000) })
-    .returning();
+  const nonce = randomBytes(16).toString("hex");
+  const row = await forLogin(db, u.id, async (tx) => {
+    if ((await countSince(tx, u.id, new Date(now.getTime() - WINDOW_MIN * 60_000))) >= CODES_PER_WINDOW) return null;
+    if ((await countSince(tx, u.id, new Date(now.getTime() - 24 * 3600_000))) >= CODES_PER_DAY) return null;
+    const [r] = await tx
+      .insert(loginCodes)
+      .values({ userId: u.id, codeHash: hashCode(deps.secret, u.id, nonce, code), nonce, createdAt: now, expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000) })
+      .returning({ id: loginCodes.id });
+    return r;
+  });
+  if (!row) return { state: "too_many" };
 
   const r = await deps.send(u.phone, `Show Up login code: ${code}. It works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this text.`);
   if (r.state === "failed") {
-    await db.update(loginCodes).set({ usedAt: now }).where(eq(loginCodes.id, row.id));
+    // Quo timed out: the text may still come, so the code stays good.
+    if (r.maybeSent) return { state: "maybe_sent", userId: u.id, nonce };
+    // It surely didn't go: remove the code so it doesn't count against the limits.
+    await db.delete(loginCodes).where(eq(loginCodes.id, row.id));
     return { state: "send_failed", error: r.error };
   }
-  const hint = phoneHint(u.phone);
-  return r.state === "dry_run" ? { state: "test_mode", userId: u.id, phoneHint: hint, code } : { state: "sent", userId: u.id, phoneHint: hint };
+  return r.state === "dry_run" ? { state: "test_mode", userId: u.id, nonce, code } : { state: "sent", userId: u.id, nonce };
 }
 
 const WRONG = "That code is wrong or has run out. Check the text, or tap Start again for a new code.";
 
-/** Checks a typed code against the login's newest live code. A code works once. */
-export async function checkCode(db: DB, deps: { secret: string; now?: Date }, userId: number, typed: string): Promise<CodeCheck> {
+/** Checks a typed code against the code this browser asked for. A code works once, and dies after 5 wrong tries. */
+export async function checkCode(db: DB, deps: { secret: string; now?: Date }, userId: number, nonce: string, typed: string): Promise<CodeCheck> {
   const now = deps.now ?? new Date();
-  if (!Number.isInteger(userId) || userId <= 0) return { ok: false, error: WRONG };
-  if (await locked(db, userId, now)) return { ok: false, error: `Too many wrong codes. Wait ${WINDOW_MIN} minutes.` };
-
+  if (!Number.isInteger(userId) || userId <= 0 || !nonce) return { ok: false, error: WRONG };
   const code = typed.replace(/\D/g, "");
-  const [live] = await db
-    .select()
-    .from(loginCodes)
-    .where(and(eq(loginCodes.userId, userId), isNull(loginCodes.usedAt), gt(loginCodes.expiresAt, now)))
-    .orderBy(desc(loginCodes.createdAt))
-    .limit(1);
 
-  if (!live || code.length !== 6 || !sameHex(hashCode(deps.secret, userId, code), live.codeHash)) {
-    await db.insert(loginFailures).values({ email: failKey(userId), at: now });
-    if (live) {
-      await db
-        .update(loginCodes)
-        .set({
-          wrongTries: sql`${loginCodes.wrongTries} + 1`,
-          usedAt: sql`case when ${loginCodes.wrongTries} + 1 >= ${CODE_MAX_TRIES} then ${now.toISOString()}::timestamptz else null end`,
-        })
-        .where(and(eq(loginCodes.id, live.id), isNull(loginCodes.usedAt)));
+  const ok = await forLogin(db, userId, async (tx) => {
+    const [live] = await tx
+      .select()
+      .from(loginCodes)
+      .where(and(eq(loginCodes.userId, userId), eq(loginCodes.nonce, nonce), isNull(loginCodes.usedAt), gt(loginCodes.expiresAt, now)))
+      .orderBy(desc(loginCodes.createdAt))
+      .limit(1);
+    if (!live) return false;
+    if (code.length === 6 && sameHex(hashCode(deps.secret, userId, nonce, code), live.codeHash)) {
+      // Logged in: this code and any other open code for this login stop working.
+      await tx.update(loginCodes).set({ usedAt: now }).where(and(eq(loginCodes.userId, userId), isNull(loginCodes.usedAt)));
+      return true;
     }
-    return { ok: false, error: WRONG };
-  }
-
-  // Claim it: only one request can use a code, even two at the same moment.
-  const used = await db
-    .update(loginCodes)
-    .set({ usedAt: now })
-    .where(and(eq(loginCodes.id, live.id), isNull(loginCodes.usedAt)))
-    .returning({ id: loginCodes.id });
-  if (!used.length) return { ok: false, error: WRONG };
+    const tries = live.wrongTries + 1;
+    await tx
+      .update(loginCodes)
+      .set({ wrongTries: tries, ...(tries >= CODE_MAX_TRIES ? { usedAt: now } : {}) })
+      .where(eq(loginCodes.id, live.id));
+    return false;
+  });
+  if (!ok) return { ok: false, error: WRONG };
 
   const [u] = await db.select().from(users).where(eq(users.id, userId));
-  if (!u) return { ok: false, error: WRONG };
-  await db.delete(loginFailures).where(eq(loginFailures.email, failKey(userId)));
-  return { ok: true, user: u };
+  return u ? { ok: true, user: u } : { ok: false, error: WRONG };
 }
 
-/** Makes a login, or updates its name and role. The phone changes only when one is given. */
-export async function upsertUser(db: DB, input: { email: string; role: Role; name: string; phone: string | null }) {
+/** Clears every login code, which also resets the limits. Runs on each deploy. */
+export async function clearCodes(db: DB) {
+  await db.delete(loginCodes);
+}
+
+/**
+ * Makes a login, or updates its name and role. The phone changes only when one is given.
+ * A new login must come with a phone, since codes are its only way in.
+ */
+export async function upsertUser(db: DB, input: { email: string; role: Role; name: string; phone: string | null }): Promise<"made" | "updated"> {
   const email = input.email.trim().toLowerCase();
+  const [had] = await db.select({ id: users.id, phone: users.phone }).from(users).where(eq(users.email, email));
+  if (!had && !input.phone) throw new Error(`${email} is new, so it needs a phone number to log in with.`);
+  if (input.phone) {
+    const [other] = await db.select({ email: users.email }).from(users).where(eq(users.phone, input.phone));
+    if (other && other.email !== email) throw new Error(`That phone number already belongs to ${other.email}. Each login needs its own.`);
+  }
   const set: { role: Role; name: string; phone?: string } = { role: input.role, name: input.name };
   if (input.phone) set.phone = input.phone;
   await db
     .insert(users)
     .values({ email, role: input.role, name: input.name, phone: input.phone })
     .onConflictDoUpdate({ target: users.email, set });
+  return had ? "updated" : "made";
 }

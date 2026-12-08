@@ -10,7 +10,7 @@ Railway. Texts through Quo, coach emails through Resend. All screen text is in
 
 ## People and access
 - Two accounts, made by `npm run db:seed`: **client** and **coach**. No sign-up page.
-- No passwords. Log in with your email or mobile number, then a 6-digit code texted to your mobile. A code works once, for 10 minutes, and dies after 5 wrong tries. At most 3 codes per 15 minutes; 10 wrong codes lock the login for 15 minutes.
+- No passwords. Log in with your email or mobile number, then a 6-digit code texted to your mobile. A code works once, for 10 minutes, only in the browser that asked for it, and dies after 5 wrong tries. At most 3 codes per 15 minutes and 10 a day per login. A redeploy clears all codes. Phones are set from the server settings only (each login its own), never in the app.
 - Both see the same plan. Only the coach can commit/uncommit tasks, run the weekly call, write coach notes and mark check-ins seen.
 
 ## 1. Onboarding (client, once, 9 screens)
@@ -25,7 +25,7 @@ A progress bar shows "N / 9". Answers save as he goes; Back keeps them.
 | 5 | 3/5: Biggest opportunities | `opportunities` |
 | 6 | 4/5: What has stopped you | `blockers` |
 | 7 | 5/5: Ambitions outside work | `outsideAmbitions` |
-| 8 | Schedule: weekly call day and time, his mobile, check-in text days and times (any hour) | profile + his phone |
+| 8 | Schedule: weekly call day and time, check-in text days and times (any hour); shows his mobile | profile |
 | 9 | Agreements, with a required "I agree to show up each and every week" box | `agreedAt`; sets the first call |
 
 Until he agrees, every page sends him back to onboarding. The answers stay editable on the Profile page.
@@ -108,7 +108,7 @@ Sends are claimed once in the database and never retried, so a hiccup can't doub
 `TEXTS_MODE` must be `live` to really send; otherwise everything is logged as "test mode, not sent".
 
 ## 5. Settings and Profile
-- **Settings**: regular call day/time, his mobile, check-in times, reminder time, how the coach hears about replies, pause all texts, move just the next call, and which mobile your login codes go to.
+- **Settings**: regular call day/time, his mobile (shown, not editable), check-in times, reminder time, how the coach hears about replies, pause all texts, move just the next call, and which mobile your login codes go to.
 - **Profile**: the five questionnaire answers (editable), the coach's private notes, and past calls with length, done count, feeling and wins.
 
 ## 6. Look
@@ -121,6 +121,6 @@ Payments, upsells, courses, videos, shipping or personal-detail forms, public si
 `users`, `login_failures`, `profile` (one row: answers, schedule, settings), `milestones`, `tasks` (type, leverage answers and %, status, commit week, steps, hours, coach note), `calls`, `check_ins` (texts out and replies), `inbound_messages` (stops a resent webhook counting twice), `files`.
 
 ## Tested
-- 49 logic tests (`npm test`) on a real in-memory Postgres: login codes (single use, expiry, wrong tries, limits, lockout), leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, night-time sends, follow-ups, reminders, numbers it may text), replies, webhook signatures.
+- 53 logic tests (`npm test`) on a real in-memory Postgres: login codes (single use, expiry, wrong tries, limits, bursts of requests and guesses, a stranger's tries never locking the owner out), leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, night-time sends, follow-ups, reminders, numbers it may text), replies, webhook signatures.
 - A Playwright click-through as both people at desktop and phone width, with screenshots in `screenshots/`:
   login, all of onboarding, tasks and types, the scorer, a whole weekly call, check-in texts and a reply that marks a task done, files, settings, stats.

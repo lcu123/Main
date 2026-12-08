@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { DB } from "./db";
-import { profile, users, type CheckInSlot, type CoachAlert, type Profile } from "./schema";
+import { profile, type CheckInSlot, type CoachAlert, type Profile } from "./schema";
 import { UserError, type Actor } from "./tasks";
 import { nextWeekly, parseHm } from "./time";
 
@@ -65,7 +65,6 @@ export async function saveSchedule(
   input: {
     callDay: number;
     callTime: string;
-    clientPhone: string;
     checkInSchedule: CheckInSlot[];
     reminderTime?: string;
     coachAlert?: CoachAlert;
@@ -80,8 +79,6 @@ export async function saveSchedule(
   } catch {
     throw new UserError("Pick a call time.");
   }
-  const phone = toE164(input.clientPhone);
-  if (!phone) throw new UserError("Enter a 10-digit US mobile number.");
   let slots: CheckInSlot[];
   try {
     slots = checkSlots(input.checkInSchedule);
@@ -113,7 +110,6 @@ export async function saveSchedule(
       updatedAt: new Date(),
     })
     .where(eq(profile.id, 1));
-  await db.update(users).set({ phone }).where(eq(users.role, "client"));
 }
 
 export async function finishOnboarding(db: DB, _actor: Actor, agreed: boolean) {

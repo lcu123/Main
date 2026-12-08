@@ -23,7 +23,7 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   role: text("role").$type<Role>().notNull(),
   name: text("name").notNull(),
-  phone: text("phone"), // E.164
+  phone: text("phone").unique(), // E.164; the login code goes here, so no two logins share one
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -46,6 +46,8 @@ export const loginCodes = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     codeHash: text("code_hash").notNull(),
+    // Ties the code to the browser that asked for it (kept in its signed pending cookie).
+    nonce: text("nonce").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     wrongTries: integer("wrong_tries").notNull().default(0),

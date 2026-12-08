@@ -9,8 +9,9 @@ export function LoginForm() {
     return (
       <form action={action}>
         <p style={{ marginTop: 0 }}>
-          We texted a 6-digit code to <strong>{state.sentTo}</strong>. It works for 10 minutes.
+          If that matches a login, we just texted a 6-digit code to its mobile. It works for 10 minutes.
         </p>
+        {state.note && <p className="muted">{state.note}</p>}
         <label htmlFor="code">Code</label>
         <input
           id="code"

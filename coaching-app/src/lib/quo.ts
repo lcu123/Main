@@ -12,7 +12,7 @@ export const QUO_API_VERSION = "2026-03-30";
 export type SendResult =
   | { state: "sent"; id: string | null }
   | { state: "dry_run" }
-  | { state: "failed"; error: string };
+  | { state: "failed"; error: string; maybeSent?: boolean };
 
 export type Sender = (to: string, content: string) => Promise<SendResult>;
 
@@ -44,7 +44,7 @@ export const quoSend: Sender = async (to, content) => {
   } catch (e) {
     const name = (e as Error).name;
     // A timeout may still have sent it; say so rather than guess.
-    if (name === "TimeoutError" || name === "AbortError") return { state: "failed", error: "Quo did not answer in time. It may or may not have sent; check the Quo inbox." };
+    if (name === "TimeoutError" || name === "AbortError") return { state: "failed", maybeSent: true, error: "Quo did not answer in time. It may or may not have sent; check the Quo inbox." };
     return { state: "failed", error: `Could not reach Quo: ${(e as Error).message}`.slice(0, 500) };
   }
 };

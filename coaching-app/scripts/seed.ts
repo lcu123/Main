@@ -2,7 +2,8 @@
  * Makes (or updates) the two logins. There are no passwords: each person logs in with a code
  * texted to their mobile, so each needs a phone number.
  * Reads: CLIENT_EMAIL CLIENT_NAME CLIENT_PHONE COACH_EMAIL COACH_NAME COACH_PHONE
- * A person with no email set is left alone. A phone left empty keeps the number on file.
+ * A person with no email set is left alone. A phone left empty keeps the number on file,
+ * but a new login must have one. Two logins can't share a number.
  */
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -36,8 +37,13 @@ for (const role of ["client", "coach"] as const) {
     console.log(`${role}: left as it is.`);
     continue;
   }
-  await upsertUser(db, { email, name: need(`${P}_NAME`), role, phone });
-  console.log(`${role}: ${email}${phone ? "" : " (phone kept)"}`);
+  try {
+    const did = await upsertUser(db, { email, name: need(`${P}_NAME`), role, phone });
+    console.log(`${role}: ${did} ${email}${phone ? "" : " (phone on file kept)"}`);
+  } catch (e) {
+    console.error(`${role}: ${(e as Error).message}`);
+    process.exit(1);
+  }
 }
 await getProfile(db);
 await client.end();

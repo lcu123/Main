@@ -29,7 +29,7 @@ set -a; . ./.env.local; set +a; npm run db:migrate && npm run db:seed
 npm run dev
 ```
 
-Open http://localhost:3000 and log in with the email you put in `.env.local`. With texts in test mode the login code is printed in the server log instead of texted.
+Open http://localhost:3000 and log in with the email you put in `.env.local`. With texts in test mode the login code is printed in the server log instead of texted (`npm run dev` only; a production build needs `LOGIN_CODES_IN_LOG=1` for that, which must never be set on Railway).
 Texts stay in test mode (logged in the Check-ins tab, never sent) unless `TEXTS_MODE=live`.
 
 ```bash
@@ -59,7 +59,7 @@ On **app**:
 | `SESSION_SECRET`, `CRON_SECRET` | Long random strings (already set) |
 | `APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
 | `APP_TIME_ZONE` | `America/Los_Angeles` |
-| `TEXTS_MODE` | `off` until you are ready, then `live` |
+| `TEXTS_MODE` | `live`. Login codes are texts, so the live site lets nobody log in while this is anything else |
 | `QUO_FROM_NUMBER` | `PNr45WWUoC` (the Cold Outbound number) |
 | `QUO_API_KEY` | Your Quo API key (Quo → Settings → API). Paste it here only, never in chat or code |
 | `QUO_WEBHOOK_SECRET` | From "Texts: Quo webhook" below |
@@ -70,14 +70,17 @@ and `APP_URL` = `https://${{app.RAILWAY_PUBLIC_DOMAIN}}`. Keep `TEXTS_MODE` the 
 
 ### Make the two logins (once)
 1. On **app**, add `CLIENT_NAME`, `CLIENT_EMAIL`, `CLIENT_PHONE`, and the same three `COACH_*` lines.
-2. Deploy. The pre-deploy step sees `CLIENT_EMAIL` and makes (or resets) both logins.
+2. Deploy. The pre-deploy step sees the emails and makes both logins. Each must have its own phone.
 3. Clear `CLIENT_EMAIL` and `COACH_EMAIL` again, so later deploys leave the logins alone.
 
 There is no sign-up page; these two are the only accounts.
 
 There are no passwords. Each person logs in with their email or mobile number and a 6-digit code texted to the
-mobile on file (from `QUO_FROM_NUMBER`). To change a name or phone later: set that person's email, name and phone,
+mobile on file (from `QUO_FROM_NUMBER`). The phone is the key to the login, so it can't be changed inside the app.
+To change a name or phone: set that person's `*_EMAIL` (same email as now), `*_NAME` and `*_PHONE` on **app**,
 deploy, then clear the email again. A phone left empty keeps the number on file.
+
+Locked out (too many codes asked for)? Redeploy **app**: every deploy clears all login codes and their limits.
 
 ### Texts: Quo webhook
 1. Quo → Settings → Webhooks → new webhook. URL: `https://<app address>/api/quo/webhook`. Event: **message.received**. Limit it to the Cold Outbound number if Quo offers that.
@@ -87,8 +90,8 @@ The app only acts on texts **from the client's mobile number to the Cold Outboun
 Every other text on that inbox (cold-outbound replies) is ignored. It only ever texts the client, and the coach if she picks "Text" for reply alerts.
 
 ### Turn texts on
-1. Log in, finish onboarding, check Settings (call time, his number, check-in times).
-2. Set `TEXTS_MODE=live` on **both** app and texts-cron.
+1. Set `TEXTS_MODE=live` on **both** app and texts-cron (the app needs it to text login codes).
+2. Log in, finish onboarding, check Settings (call time, his number, check-in times).
 3. Watch the Check-ins tab. To pause for a week: Settings → Pause all texts.
 
 Texts go out at the times picked, day or night (Pacific time). Quo bills per text; a normal week is about 4–6 texts.
@@ -107,12 +110,12 @@ every 15 minutes, which needs Vercel Pro). Any Postgres works for `DATABASE_URL`
 | `src/app/` | Pages and the three API routes (`api/quo/webhook`, `api/cron/tick`, `api/files/[id]`). |
 | `src/components/` | Task row, type menu, leverage scorer and radar, charts. |
 | `drizzle/` | Database migrations (made by `npx drizzle-kit generate` after changing `src/lib/schema.ts`). |
-| `tests/` | 49 tests of the logic on an in-memory Postgres, including texts, login codes and webhook signatures. |
+| `tests/` | 53 tests of the logic on an in-memory Postgres, including texts, login codes and webhook signatures. |
 
 ## Safety rules built in
 - Texts are test-only unless `TEXTS_MODE=live`. A failed or timed-out send is never retried (no double texts).
 - Each scheduled text is claimed once in the database, so two cron calls at once can't both send it.
 - The app can only text the two numbers in its own user table.
 - Webhooks without a valid Quo signature, or more than 5 minutes old, are refused.
-- Login is by a 6-digit code texted to the person's own mobile. A code works once, for 10 minutes, and dies after 5 wrong tries; 3 codes per 15 minutes at most; 10 wrong codes lock the login for 15 minutes. Only a keyed hash of each code is stored. Sessions are signed cookies, 30 days.
+- Login is by a 6-digit code texted to the person's own mobile. A code works once, for 10 minutes, only in the browser that asked for it, and dies after 5 wrong tries. At most 3 codes per 15 minutes and 10 a day per login, so guessing is capped at 50 tries a day. Requests for one login take turns, so a burst of requests can't slip past these limits. The login page gives the same answer whether or not a login exists. Only a keyed hash of each code is stored. Sessions are signed cookies, 30 days.
 - Uploaded files are always downloaded, never opened in the browser, and only for a logged-in user.

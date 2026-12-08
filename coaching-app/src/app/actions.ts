@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { clearPendingLogin, codeSecret, currentUser, endSession, pendingLogin, setPendingLogin, startSession } from "@/lib/session";
-import { checkCode, requestCode } from "@/lib/users";
-import { quoSend } from "@/lib/quo";
+import { blankNonce, checkCode, requestCode } from "@/lib/users";
+import { quoSend, textsLive } from "@/lib/quo";
 import { files, type CheckInSlot, type CoachAlert, type TaskReview, type TaskType } from "@/lib/schema";
 import * as T from "@/lib/tasks";
 import * as P from "@/lib/profile";
@@ -43,38 +43,59 @@ const num = (v: FormDataEntryValue | null): number | null => {
 
 // ------------------------------------------------------------------ login
 
-export type LoginState = { step: "who" | "code"; error?: string; sentTo?: string };
+export type LoginState = { step: "who" | "code"; error?: string; note?: string };
 
-/** Step 1: find the login by email or mobile and text a code to its own phone. */
+/**
+ * Test mode (TEXTS_MODE not "live") writes login codes to the server log instead of texting them.
+ * That is never allowed on the live site unless LOGIN_CODES_IN_LOG=1 (for a local test only).
+ */
+function codesMayGoToLog(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.LOGIN_CODES_IN_LOG === "1";
+}
+
+/**
+ * Step 1: find the login by email or mobile and text a code to its own phone.
+ * The answer is the same whether or not a login matched, so the form can't be used to find out
+ * which emails and numbers have one.
+ */
 export async function sendCodeAction(_prev: LoginState, form: FormData): Promise<LoginState> {
+  if (!textsLive() && !codesMayGoToLog()) {
+    console.error("Login refused: TEXTS_MODE is not live, so login codes can't be texted.");
+    return { step: "who", error: "Login texts are switched off on the server (TEXTS_MODE). Set it to live on Railway." };
+  }
   const who = String(form.get("who") ?? "");
   const r = await requestCode(getDb(), { send: quoSend, secret: codeSecret() }, who);
   switch (r.state) {
     case "not_found":
-      return { step: "who", error: "No login matches that email or mobile number." };
     case "no_phone":
-      return { step: "who", error: "That login has no mobile number on file, so a code can't be sent." };
+      if (r.state === "no_phone") console.error("Login code asked for a login with no phone on file.");
+      await setPendingLogin(0, blankNonce());
+      return { step: "code" };
     case "too_many":
       return { step: "who", error: "Too many codes asked for. Wait 15 minutes and try again." };
     case "send_failed":
       console.error("Login code text failed:", r.error);
       return { step: "who", error: "The text didn't go through. Try again in a minute." };
+    case "maybe_sent":
+      console.error("Login code text: Quo did not answer in time.");
+      await setPendingLogin(r.userId, r.nonce);
+      return { step: "code", note: "The text is slow. If it comes, enter the code. If not, tap Start again in a minute." };
     case "test_mode":
       console.log(`[test mode, not texted] login code for user ${r.userId}: ${r.code}`);
-      await setPendingLogin(r.userId);
-      return { step: "code", sentTo: r.phoneHint };
+      await setPendingLogin(r.userId, r.nonce);
+      return { step: "code", note: "Test mode: no text was sent. The code is in the server log." };
     case "sent":
-      await setPendingLogin(r.userId);
-      return { step: "code", sentTo: r.phoneHint };
+      await setPendingLogin(r.userId, r.nonce);
+      return { step: "code" };
   }
 }
 
 /** Step 2: check the code and log in. */
 export async function checkCodeAction(prev: LoginState, form: FormData): Promise<LoginState> {
-  const uid = await pendingLogin();
-  if (!uid) return { step: "who", error: "That code has run out. Send a new one." };
-  const r = await checkCode(getDb(), { secret: codeSecret() }, uid, String(form.get("code") ?? ""));
-  if (!r.ok) return { step: "code", sentTo: prev.sentTo, error: r.error };
+  const p = await pendingLogin();
+  if (!p) return { step: "who", error: "That code has run out. Send a new one." };
+  const r = await checkCode(getDb(), { secret: codeSecret() }, p.uid, p.nonce, String(form.get("code") ?? ""));
+  if (!r.ok) return { step: "code", note: prev.note, error: r.error };
   await clearPendingLogin();
   await startSession(r.user.id);
   redirect("/");
@@ -198,7 +219,6 @@ export async function onboardingScheduleAction(_prev: Result, form: FormData): P
     await P.saveSchedule(db, a, {
       callDay: Number(form.get("callDay")),
       callTime: String(form.get("callTime") ?? ""),
-      clientPhone: String(form.get("phone") ?? ""),
       checkInSchedule: readSlots(form),
     });
   } catch (e) {
@@ -233,8 +253,7 @@ export async function saveSettingsAction(_prev: Result, form: FormData): Promise
       P.saveSchedule(getDb(), a, {
         callDay: Number(form.get("callDay")),
         callTime: String(form.get("callTime") ?? ""),
-        clientPhone: String(form.get("phone") ?? ""),
-        checkInSchedule: readSlots(form),
+          checkInSchedule: readSlots(form),
         reminderTime: String(form.get("reminderTime") ?? "18:00"),
         coachAlert: String(form.get("coachAlert") ?? "email") as CoachAlert,
         textsPaused: form.get("textsPaused") === "on",

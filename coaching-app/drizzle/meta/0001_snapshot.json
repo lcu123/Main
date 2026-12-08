@@ -1,5 +1,5 @@
 {
-  "id": "fab1ae40-880e-4dd0-bf15-49d8dbb2abcb",
+  "id": "4f062a2a-75f0-4bd9-9c54-09a0cb32dfb6",
   "prevId": "96830359-2110-4bae-a1ec-1254c4ac31b1",
   "version": "7",
   "dialect": "postgresql",
@@ -372,6 +372,12 @@
         },
         "code_hash": {
           "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nonce": {
+          "name": "nonce",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -898,6 +904,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "email"
+          ]
+        },
+        "users_phone_unique": {
+          "name": "users_phone_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "phone"
           ]
         }
       },

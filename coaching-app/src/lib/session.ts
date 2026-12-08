@@ -34,12 +34,12 @@ export async function endSession() {
   (await cookies()).delete(COOKIE);
 }
 
-// Between "text me a code" and "here is the code": who the code was sent to. Signed, 15 minutes.
+// Between "text me a code" and "here is the code": who the code was sent to, and which code. Signed, 15 minutes.
 const PENDING = "su_pending";
 const PENDING_MIN = 15;
 
-export async function setPendingLogin(userId: number) {
-  const token = await new SignJWT({ pend: userId })
+export async function setPendingLogin(userId: number, nonce: string) {
+  const token = await new SignJWT({ pend: userId, n: nonce })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${PENDING_MIN}m`)
@@ -53,13 +53,15 @@ export async function setPendingLogin(userId: number) {
   });
 }
 
-export async function pendingLogin(): Promise<number | null> {
+/** Who the code was sent to (0 when no login matched) and which code is this browser's. */
+export async function pendingLogin(): Promise<{ uid: number; nonce: string } | null> {
   const token = (await cookies()).get(PENDING)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     const uid = Number(payload.pend);
-    return Number.isInteger(uid) && uid > 0 ? uid : null;
+    const nonce = typeof payload.n === "string" ? payload.n : "";
+    return Number.isInteger(uid) && uid >= 0 && nonce ? { uid, nonce } : null;
   } catch {
     return null;
   }

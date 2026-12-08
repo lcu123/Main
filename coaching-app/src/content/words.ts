@@ -101,6 +101,7 @@ export const ONBOARDING = {
     prompt: "When do we meet each week, and when should the app text you between calls?",
     callLabel: "Weekly call (in person)",
     phoneLabel: "Your mobile number for check-in texts",
+    phoneHelp: "It is also your login number. To change it, ask your coach.",
     checkInsLabel: "Check-in texts",
     checkInsHelp: "Texts go out at the times you pick, day or night (Pacific time).",
   },

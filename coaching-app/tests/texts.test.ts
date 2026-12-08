@@ -16,7 +16,6 @@ async function ready(db: DB) {
   await saveSchedule(db, client, {
     callDay: 1,
     callTime: "06:00",
-    clientPhone: CLIENT_PHONE,
     checkInSchedule: [
       { day: 3, time: "12:00" },
       { day: 5, time: "12:00" },
@@ -67,7 +66,7 @@ describe("scheduled texts", () => {
   it("sends nothing before onboarding is finished, or while paused", async () => {
     const db = await freshDb();
     const quo = fakeQuo();
-    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", clientPhone: CLIENT_PHONE, checkInSchedule: [{ day: 3, time: "12:00" }] });
+    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", checkInSchedule: [{ day: 3, time: "12:00" }] });
     await tick(db, { send: quo.send, email: fakeEmail().email, now: pt("2026-12-16T12:05:00") });
     await finishOnboarding(db, client, true);
     await db.update(profile).set({ textsPaused: true });
@@ -105,7 +104,7 @@ describe("scheduled texts", () => {
 
   it("sends at night too: a late check-in and its follow-up", async () => {
     const db = await freshDb();
-    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", clientPhone: CLIENT_PHONE, checkInSchedule: [{ day: 3, time: "22:00" }] });
+    await saveSchedule(db, client, { callDay: 1, callTime: "06:00", checkInSchedule: [{ day: 3, time: "22:00" }] });
     await finishOnboarding(db, client, true);
     const quo = fakeQuo();
     const d = (iso: string) => ({ send: quo.send, email: fakeEmail().email, now: pt(iso) });

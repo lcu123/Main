@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:clear-codes": "tsx scripts/clear-codes.ts",
     "tick": "tsx scripts/tick.ts",
     "predeploy:railway": "sh scripts/predeploy.sh"
   },
