@@ -33,7 +33,7 @@ export function SettingsForm(props: {
       <p style={{ margin: "0.25rem 0 0" }}>
         <strong>{props.phone || "None on file"}</strong>
       </p>
-      <small className="muted">This is also his login number, so it can&rsquo;t be changed here. Change CLIENT_PHONE on Railway and redeploy.</small>
+      <small className="muted">This is also his login number, so it can&rsquo;t be changed here. To change it, set CLIENT_PHONE on Railway, redeploy, then clear it.</small>
       <label>Check-in texts</label>
       <small className="muted">Texts go out at the times you pick, day or night (Pacific time).</small>
       <div style={{ marginTop: "0.5rem" }}>

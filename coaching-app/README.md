@@ -36,6 +36,12 @@ Texts stay in test mode (logged in the Check-ins tab, never sent) unless `TEXTS_
 npm test
 ```
 
+To also run the two login-burst tests on a real Postgres (they make and drop their own throwaway database):
+
+```bash
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test
+```
+
 ## Live on Railway
 
 It runs as one Railway project, **show-up-coaching**, with three parts:
@@ -77,10 +83,13 @@ There is no sign-up page; these two are the only accounts.
 
 There are no passwords. Each person logs in with their email or mobile number and a 6-digit code texted to the
 mobile on file (from `QUO_FROM_NUMBER`). The phone is the key to the login, so it can't be changed inside the app.
-To change a name or phone: set that person's `*_EMAIL` (same email as now), `*_NAME` and `*_PHONE` on **app**,
-deploy, then clear the email again. A phone left empty keeps the number on file.
+To change only a phone: set `CLIENT_PHONE` (or `COACH_PHONE`) on **app**, deploy, then clear it again.
+To change a name too: also set that person's `*_EMAIL` (the same email as now) and `*_NAME`. Anything left empty
+keeps what is on file. The deploy stops with a plain message if a phone already belongs to the other login, or if
+an email belongs to the other person's role.
 
 Locked out (too many codes asked for)? Redeploy **app**: every deploy clears all login codes and their limits.
+"Quo refused it" on the login page means a settings problem: check `QUO_API_KEY` and `QUO_FROM_NUMBER` on **app**.
 
 ### Texts: Quo webhook
 1. Quo → Settings → Webhooks → new webhook. URL: `https://<app address>/api/quo/webhook`. Event: **message.received**. Limit it to the Cold Outbound number if Quo offers that.
@@ -110,7 +119,7 @@ every 15 minutes, which needs Vercel Pro). Any Postgres works for `DATABASE_URL`
 | `src/app/` | Pages and the three API routes (`api/quo/webhook`, `api/cron/tick`, `api/files/[id]`). |
 | `src/components/` | Task row, type menu, leverage scorer and radar, charts. |
 | `drizzle/` | Database migrations (made by `npx drizzle-kit generate` after changing `src/lib/schema.ts`). |
-| `tests/` | 53 tests of the logic on an in-memory Postgres, including texts, login codes and webhook signatures. |
+| `tests/` | 56 tests of the logic on an in-memory Postgres, including texts, login codes and webhook signatures. Two of them run only with `TEST_DATABASE_URL` set to a real Postgres server: they fire parallel bursts at the login limits, which the in-memory one can't. |
 
 ## Safety rules built in
 - Texts are test-only unless `TEXTS_MODE=live`. A failed or timed-out send is never retried (no double texts).

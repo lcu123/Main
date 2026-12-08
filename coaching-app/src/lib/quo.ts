@@ -12,7 +12,9 @@ export const QUO_API_VERSION = "2026-03-30";
 export type SendResult =
   | { state: "sent"; id: string | null }
   | { state: "dry_run" }
-  | { state: "failed"; error: string; maybeSent?: boolean };
+  // maybeSent: Quo may have sent it anyway (a timeout, a 5xx, a dropped connection).
+  // setup: it surely didn't go because of our settings (no key or number, or Quo refused them).
+  | { state: "failed"; error: string; maybeSent?: boolean; setup?: boolean };
 
 export type Sender = (to: string, content: string) => Promise<SendResult>;
 
@@ -29,7 +31,7 @@ export const quoSend: Sender = async (to, content) => {
   if (!textsLive()) return { state: "dry_run" };
   const key = process.env.QUO_API_KEY;
   const from = process.env.QUO_FROM_NUMBER;
-  if (!key || !from) return { state: "failed", error: "QUO_API_KEY or QUO_FROM_NUMBER is not set." };
+  if (!key || !from) return { state: "failed", setup: true, error: "QUO_API_KEY or QUO_FROM_NUMBER is not set." };
   const base = (process.env.QUO_API_BASE || "https://api.quo.com").replace(/\/$/, "");
   try {
     const res = await fetch(`${base}/messages`, {
@@ -40,12 +42,15 @@ export const quoSend: Sender = async (to, content) => {
     });
     const body = (await res.json().catch(() => null)) as { data?: { id?: string }; message?: string } | null;
     if (res.status === 202 || res.ok) return { state: "sent", id: body?.data?.id ?? null };
-    return { state: "failed", error: `Quo answered ${res.status}: ${body?.message ?? "no message"}`.slice(0, 500) };
+    const error = `Quo answered ${res.status}: ${body?.message ?? "no message"}`.slice(0, 500);
+    // A 4xx is Quo refusing the request, so nothing went. A 5xx can come after Quo queued it.
+    return res.status >= 500 ? { state: "failed", maybeSent: true, error } : { state: "failed", setup: true, error };
   } catch (e) {
     const name = (e as Error).name;
     // A timeout may still have sent it; say so rather than guess.
     if (name === "TimeoutError" || name === "AbortError") return { state: "failed", maybeSent: true, error: "Quo did not answer in time. It may or may not have sent; check the Quo inbox." };
-    return { state: "failed", error: `Could not reach Quo: ${(e as Error).message}`.slice(0, 500) };
+    // The connection may have dropped after the request went out, so it may have sent.
+    return { state: "failed", maybeSent: true, error: `Could not reach Quo, or lost the connection: ${(e as Error).message}`.slice(0, 500) };
   }
 };
 

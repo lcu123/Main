@@ -24,8 +24,8 @@ export type CodeRequest =
   | { state: "test_mode"; userId: number; nonce: string; code: string }
   | { state: "not_found" }
   | { state: "no_phone" }
-  | { state: "too_many" }
-  | { state: "send_failed"; error: string };
+  | { state: "too_many"; wait: "window" | "day" }
+  | { state: "send_failed"; error: string; setup: boolean };
 
 export type CodeCheck = { ok: true; user: User } | { ok: false; error: string };
 
@@ -40,10 +40,11 @@ function sameHex(a: string, b: string): boolean {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 
-/** A random value for a pending login that matches no code (used when no login was found). */
-export function blankNonce(): string {
+/** A code's tag: 32 hex characters, kept in the asking browser's pending cookie. */
+export function newNonce(): string {
   return randomBytes(16).toString("hex");
 }
+const NONCE = /^[0-9a-f]{32}$/;
 
 /** Finds a login by its email, or by its mobile number in any common US format. */
 export async function findLogin(db: DB, raw: string): Promise<User | null> {
@@ -90,36 +91,42 @@ export async function requestCode(db: DB, deps: { send: Sender; secret: string; 
   if (!u.phone) return { state: "no_phone" };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const nonce = randomBytes(16).toString("hex");
+  const nonce = newNonce();
   const row = await forLogin(db, u.id, async (tx) => {
-    if ((await countSince(tx, u.id, new Date(now.getTime() - WINDOW_MIN * 60_000))) >= CODES_PER_WINDOW) return null;
-    if ((await countSince(tx, u.id, new Date(now.getTime() - 24 * 3600_000))) >= CODES_PER_DAY) return null;
+    if ((await countSince(tx, u.id, new Date(now.getTime() - WINDOW_MIN * 60_000))) >= CODES_PER_WINDOW) return "window" as const;
+    if ((await countSince(tx, u.id, new Date(now.getTime() - 24 * 3600_000))) >= CODES_PER_DAY) return "day" as const;
     const [r] = await tx
       .insert(loginCodes)
       .values({ userId: u.id, codeHash: hashCode(deps.secret, u.id, nonce, code), nonce, createdAt: now, expiresAt: new Date(now.getTime() + CODE_MINUTES * 60_000) })
       .returning({ id: loginCodes.id });
     return r;
   });
-  if (!row) return { state: "too_many" };
+  if (typeof row === "string") return { state: "too_many", wait: row };
 
   const r = await deps.send(u.phone, `Show Up login code: ${code}. It works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this text.`);
   if (r.state === "failed") {
-    // Quo timed out: the text may still come, so the code stays good.
+    // Quo timed out, or failed in a way that may have sent it: the code stays good (and counts).
     if (r.maybeSent) return { state: "maybe_sent", userId: u.id, nonce };
     // It surely didn't go: remove the code so it doesn't count against the limits.
     await db.delete(loginCodes).where(eq(loginCodes.id, row.id));
-    return { state: "send_failed", error: r.error };
+    return { state: "send_failed", error: r.error, setup: !!r.setup };
   }
   return r.state === "dry_run" ? { state: "test_mode", userId: u.id, nonce, code } : { state: "sent", userId: u.id, nonce };
 }
 
 const WRONG = "That code is wrong or has run out. Check the text, or tap Start again for a new code.";
 
-/** Checks a typed code against the code this browser asked for. A code works once, and dies after 5 wrong tries. */
-export async function checkCode(db: DB, deps: { secret: string; now?: Date }, userId: number, nonce: string, typed: string): Promise<CodeCheck> {
+/**
+ * Checks a typed code against the code this browser asked for (found by its tag, so the browser's
+ * cookie never says whose login it is). A code works once, and dies after 5 wrong tries.
+ */
+export async function checkCode(db: DB, deps: { secret: string; now?: Date }, nonce: string, typed: string): Promise<CodeCheck> {
   const now = deps.now ?? new Date();
-  if (!Number.isInteger(userId) || userId <= 0 || !nonce) return { ok: false, error: WRONG };
+  if (!NONCE.test(nonce)) return { ok: false, error: WRONG };
   const code = typed.replace(/\D/g, "");
+  const [owner] = await db.select({ userId: loginCodes.userId }).from(loginCodes).where(eq(loginCodes.nonce, nonce)).limit(1);
+  if (!owner) return { ok: false, error: WRONG };
+  const userId = owner.userId;
 
   const ok = await forLogin(db, userId, async (tx) => {
     const [live] = await tx
@@ -152,23 +159,36 @@ export async function clearCodes(db: DB) {
   await db.delete(loginCodes);
 }
 
+/** Changes the login phone of the client's or the coach's login (there is one of each). */
+export async function setPhone(db: DB, role: Role, phone: string): Promise<string> {
+  const [other] = await db.select({ role: users.role }).from(users).where(eq(users.phone, phone));
+  if (other && other.role !== role) throw new Error(`That phone number already belongs to the ${other.role}'s login. Each login needs its own.`);
+  const done = await db.update(users).set({ phone }).where(eq(users.role, role)).returning({ email: users.email });
+  if (!done.length) throw new Error(`There is no ${role} login yet. Set ${role.toUpperCase()}_EMAIL and ${role.toUpperCase()}_NAME too.`);
+  return done[0].email;
+}
+
 /**
- * Makes a login, or updates its name and role. The phone changes only when one is given.
- * A new login must come with a phone, since codes are its only way in.
+ * Makes a login, or updates its name and phone. A name or phone left empty keeps the one on file,
+ * but a new login needs both. An existing login's role never changes.
  */
-export async function upsertUser(db: DB, input: { email: string; role: Role; name: string; phone: string | null }): Promise<"made" | "updated"> {
+export async function upsertUser(db: DB, input: { email: string; role: Role; name: string | null; phone: string | null }): Promise<"made" | "updated"> {
   const email = input.email.trim().toLowerCase();
-  const [had] = await db.select({ id: users.id, phone: users.phone }).from(users).where(eq(users.email, email));
+  const [had] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.email, email));
+  if (had && had.role !== input.role) throw new Error(`${email} is the ${had.role}'s login, not the ${input.role}'s. Check the email.`);
   if (!had && !input.phone) throw new Error(`${email} is new, so it needs a phone number to log in with.`);
+  if (!had && !input.name) throw new Error(`${email} is new, so it needs a name.`);
   if (input.phone) {
     const [other] = await db.select({ email: users.email }).from(users).where(eq(users.phone, input.phone));
     if (other && other.email !== email) throw new Error(`That phone number already belongs to ${other.email}. Each login needs its own.`);
   }
-  const set: { role: Role; name: string; phone?: string } = { role: input.role, name: input.name };
-  if (input.phone) set.phone = input.phone;
-  await db
-    .insert(users)
-    .values({ email, role: input.role, name: input.name, phone: input.phone })
-    .onConflictDoUpdate({ target: users.email, set });
-  return had ? "updated" : "made";
+  if (had) {
+    const set: { name?: string; phone?: string } = {};
+    if (input.name) set.name = input.name;
+    if (input.phone) set.phone = input.phone;
+    if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, had.id));
+    return "updated";
+  }
+  await db.insert(users).values({ email, role: input.role, name: input.name!, phone: input.phone });
+  return "made";
 }

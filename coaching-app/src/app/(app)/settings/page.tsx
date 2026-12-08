@@ -6,6 +6,7 @@ import { users } from "@/lib/schema";
 import { local } from "@/lib/time";
 import { SettingsForm } from "./SettingsForm";
 import { NextCallForm } from "./NextCallForm";
+import { textsLive } from "@/lib/quo";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -27,7 +28,7 @@ export default async function SettingsPage() {
             reminderTime={p.reminderTime}
             coachAlert={p.coachAlert}
             textsPaused={p.textsPaused}
-            live={process.env.TEXTS_MODE === "live"}
+            live={textsLive()}
           />
         </section>
         <section className="card">

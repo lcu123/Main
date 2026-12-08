@@ -121,6 +121,6 @@ Payments, upsells, courses, videos, shipping or personal-detail forms, public si
 `users`, `login_failures`, `profile` (one row: answers, schedule, settings), `milestones`, `tasks` (type, leverage answers and %, status, commit week, steps, hours, coach note), `calls`, `check_ins` (texts out and replies), `inbound_messages` (stops a resent webhook counting twice), `files`.
 
 ## Tested
-- 53 logic tests (`npm test`) on a real in-memory Postgres: login codes (single use, expiry, wrong tries, limits, bursts of requests and guesses, a stranger's tries never locking the owner out), leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, night-time sends, follow-ups, reminders, numbers it may text), replies, webhook signatures.
+- 56 logic tests (`npm test`; the two burst tests on a real Postgres server when `TEST_DATABASE_URL` is set) on a real in-memory Postgres: login codes (single use, expiry, wrong tries, limits, bursts of requests and guesses, a stranger's tries never locking the owner out), leverage math, time zones, tasks, milestones, onboarding, the call flow, the chart, texts (claimed once under load, night-time sends, follow-ups, reminders, numbers it may text), replies, webhook signatures.
 - A Playwright click-through as both people at desktop and phone width, with screenshots in `screenshots/`:
   login, all of onboarding, tasks and types, the scorer, a whole weekly call, check-in texts and a reply that marks a task done, files, settings, stats.

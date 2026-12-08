@@ -19,6 +19,7 @@ import { Milestones } from "@/components/Milestones";
 import { Tip } from "@/components/Tip";
 import { CheckInItem } from "@/components/CheckInItem";
 import { FilesPanel } from "@/components/FilesPanel";
+import { textsLive } from "@/lib/quo";
 
 const TABS = [
   ["schedule", "Schedule"],
@@ -243,7 +244,7 @@ async function StatsTab() {
 
 async function CheckInsTab({ role }: { role: Role }) {
   const rows = await listCheckIns(getDb());
-  const live = process.env.TEXTS_MODE === "live";
+  const live = textsLive();
   return (
     <section className="card">
       <div className="card-head">

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { clearPendingLogin, codeSecret, currentUser, endSession, pendingLogin, setPendingLogin, startSession } from "@/lib/session";
-import { blankNonce, checkCode, requestCode } from "@/lib/users";
+import { checkCode, newNonce, requestCode } from "@/lib/users";
 import { quoSend, textsLive } from "@/lib/quo";
 import { files, type CheckInSlot, type CoachAlert, type TaskReview, type TaskType } from "@/lib/schema";
 import * as T from "@/lib/tasks";
@@ -69,32 +69,43 @@ export async function sendCodeAction(_prev: LoginState, form: FormData): Promise
     case "not_found":
     case "no_phone":
       if (r.state === "no_phone") console.error("Login code asked for a login with no phone on file.");
-      await setPendingLogin(0, blankNonce());
+      await setPendingLogin(newNonce());
       return { step: "code" };
     case "too_many":
-      return { step: "who", error: "Too many codes asked for. Wait 15 minutes and try again." };
+      return {
+        step: "who",
+        error:
+          r.wait === "window"
+            ? "Too many codes asked for. Wait 15 minutes and try again."
+            : "Too many codes asked for today. Try again tomorrow, or redeploy the app on Railway to reset it.",
+      };
     case "send_failed":
       console.error("Login code text failed:", r.error);
-      return { step: "who", error: "The text didn't go through. Try again in a minute." };
+      return {
+        step: "who",
+        error: r.setup
+          ? "The login text can't be sent: Quo refused it. Check QUO_API_KEY and QUO_FROM_NUMBER on Railway."
+          : "The text didn't go through. Try again in a minute.",
+      };
     case "maybe_sent":
       console.error("Login code text: Quo did not answer in time.");
-      await setPendingLogin(r.userId, r.nonce);
+      await setPendingLogin(r.nonce);
       return { step: "code", note: "The text is slow. If it comes, enter the code. If not, tap Start again in a minute." };
     case "test_mode":
       console.log(`[test mode, not texted] login code for user ${r.userId}: ${r.code}`);
-      await setPendingLogin(r.userId, r.nonce);
+      await setPendingLogin(r.nonce);
       return { step: "code", note: "Test mode: no text was sent. The code is in the server log." };
     case "sent":
-      await setPendingLogin(r.userId, r.nonce);
+      await setPendingLogin(r.nonce);
       return { step: "code" };
   }
 }
 
 /** Step 2: check the code and log in. */
 export async function checkCodeAction(prev: LoginState, form: FormData): Promise<LoginState> {
-  const p = await pendingLogin();
-  if (!p) return { step: "who", error: "That code has run out. Send a new one." };
-  const r = await checkCode(getDb(), { secret: codeSecret() }, p.uid, p.nonce, String(form.get("code") ?? ""));
+  const nonce = await pendingLogin();
+  if (!nonce) return { step: "who", error: "That code has run out. Send a new one." };
+  const r = await checkCode(getDb(), { secret: codeSecret() }, nonce, String(form.get("code") ?? ""));
   if (!r.ok) return { step: "code", note: prev.note, error: r.error };
   await clearPendingLogin();
   await startSession(r.user.id);

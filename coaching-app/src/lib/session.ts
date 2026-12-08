@@ -34,12 +34,13 @@ export async function endSession() {
   (await cookies()).delete(COOKIE);
 }
 
-// Between "text me a code" and "here is the code": who the code was sent to, and which code. Signed, 15 minutes.
+// Between "text me a code" and "here is the code": which code is this browser's (its random tag only,
+// so the cookie never says whether a login exists or whose it is). Signed, 15 minutes.
 const PENDING = "su_pending";
 const PENDING_MIN = 15;
 
-export async function setPendingLogin(userId: number, nonce: string) {
-  const token = await new SignJWT({ pend: userId, n: nonce })
+export async function setPendingLogin(nonce: string) {
+  const token = await new SignJWT({ n: nonce })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${PENDING_MIN}m`)
@@ -53,15 +54,13 @@ export async function setPendingLogin(userId: number, nonce: string) {
   });
 }
 
-/** Who the code was sent to (0 when no login matched) and which code is this browser's. */
-export async function pendingLogin(): Promise<{ uid: number; nonce: string } | null> {
+/** The tag of the code this browser asked for. */
+export async function pendingLogin(): Promise<string | null> {
   const token = (await cookies()).get(PENDING)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
-    const uid = Number(payload.pend);
-    const nonce = typeof payload.n === "string" ? payload.n : "";
-    return Number.isInteger(uid) && uid >= 0 && nonce ? { uid, nonce } : null;
+    return typeof payload.n === "string" && payload.n ? payload.n : null;
   } catch {
     return null;
   }

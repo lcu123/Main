@@ -9,8 +9,9 @@ export function LoginForm() {
     return (
       <form action={action}>
         <p style={{ marginTop: 0 }}>
-          If that matches a login, we just texted a 6-digit code to its mobile. It works for 10 minutes.
+          If that matches a login, we just texted a 6-digit code to its mobile. It works for 10 minutes, on this device.
         </p>
+        <p className="muted">Asked more than once? Use the newest text you asked for here.</p>
         {state.note && <p className="muted">{state.note}</p>}
         <label htmlFor="code">Code</label>
         <input

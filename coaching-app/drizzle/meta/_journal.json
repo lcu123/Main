@@ -15,6 +15,13 @@
       "when": 1796718583972,
       "tag": "0001_login_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796745709444,
+      "tag": "0002_drop_password_hash",
+      "breakpoints": true
     }
   ]
 }
