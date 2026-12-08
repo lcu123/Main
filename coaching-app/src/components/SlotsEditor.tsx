@@ -9,17 +9,17 @@ export function SlotsEditor({ initial }: { initial: CheckInSlot[] }) {
   return (
     <div className="stack">
       {slots.map((s, i) => (
-        <div className="row" key={i}>
+        <div className="row" key={i} style={{ flexWrap: "nowrap" }}>
           <select
             name="ciDay"
             value={s.day}
             aria-label={`Text ${i + 1} day`}
             onChange={(e) => setSlots(slots.map((x, j) => (j === i ? { ...x, day: Number(e.target.value) } : x)))}
-            style={{ flex: "1 1 140px" }}
+            style={{ flex: "1 1 0", minWidth: 0 }}
           >
             {DAY_NAMES.slice(1).map((d, k) => (
               <option key={d} value={k + 1}>
-                {d}
+                {d.slice(0, 3)}
               </option>
             ))}
           </select>
@@ -31,7 +31,7 @@ export function SlotsEditor({ initial }: { initial: CheckInSlot[] }) {
             max="19:59"
             aria-label={`Text ${i + 1} time`}
             onChange={(e) => setSlots(slots.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)))}
-            style={{ flex: "1 1 120px" }}
+            style={{ flex: "1.2 1 0", minWidth: 0 }}
           />
           <button type="button" className="iconbtn" aria-label="Remove this text" onClick={() => setSlots(slots.filter((_, j) => j !== i))}>
             ✕

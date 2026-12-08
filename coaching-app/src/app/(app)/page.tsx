@@ -194,7 +194,7 @@ async function StatsTab() {
         </div>
         <div className="stat">
           <b>{s.callStreak}</b>
-          <span>Weekly call streak ({s.totalCalls} calls in all)</span>
+          <span>Weekly call streak ({s.totalCalls} {s.totalCalls === 1 ? "call" : "calls"} in all)</span>
         </div>
         <div className="stat">
           <b>{s.avgFeeling === null ? "–" : s.avgFeeling}</b>
@@ -207,7 +207,8 @@ async function StatsTab() {
           <WeekChart data={s.weeks} />
         </section>
         <section className="card">
-          <h2>Tasks by type</h2>
+          <h2>Finished tasks by type</h2>
+          <p className="muted" style={{ fontSize: "0.85rem" }}>Committed tasks he finished, all time.</p>
           <table className="simple">
             <tbody>
               {(Object.keys(TASK_TYPES) as TypedTaskType[]).map((k) => (
@@ -226,7 +227,7 @@ async function StatsTab() {
               </tr>
               <tr>
                 <td>
-                  <b>All tasks</b>
+                  <b>All finished</b>
                 </td>
                 <td style={{ textAlign: "right" }}>
                   <b>{total}</b>
